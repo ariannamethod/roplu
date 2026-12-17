@@ -1,4 +1,4 @@
-"""Offline task and report mapping for Bernstein 3.20.0 and 4.0.0.
+"""Offline task and report mapping for Bernstein 3.20.0, 4.0.0 and 4.0.4.
 
 A match checks report consistency only. The caller independently verifies
 lineage, authenticates the receipt and controls task acceptance.
@@ -12,7 +12,7 @@ from roplu.evidence.records import canonical, verify_record
 from roplu.workers.registry import _validate_id
 
 _VERSION = "3.20.0"
-REPORT_VERSIONS = (_VERSION, "4.0.0")
+REPORT_VERSIONS = (_VERSION, "4.0.0", "4.0.4")
 _MAX_BYTES = 1 << 20  # Default Bernstein evidence blob limit.
 
 

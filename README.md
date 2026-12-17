@@ -201,7 +201,8 @@ Keep the server off shared hosts, proxies and tunnels. See [Security](SECURITY.m
   Each worker uses its own local Docker Engine.
 - [Bernstein](docs/bernstein.md) handles task orchestration and governance.
   Roplu's offline adapter prepares reports and compares receipts. The
-  offline checks used Bernstein 3.20.0 and 4.0.0 with synthetic tasks. The separate
+  offline checks used Bernstein 4.0.4, 4.0.0 and 3.20.0 with synthetic tasks.
+  For 4.0.4 use the [source adapter](docs/bernstein.md). The v0.2.0 kit supports 4.0.0 and 3.20.0. The separate
   [recovery drill helper](tools/guest_drill.py) writes to an isolated
   Bernstein board. The operator runs the provider commands.
 - Yople covers workflows, roles, procedures and knowledge. Hireex and

@@ -95,7 +95,21 @@ class BernsteinTests(unittest.TestCase):
             report(self.task, record, version="4.0.0"),
             report(self.task, record, version="3.20.0"),
         )
-        for version in ("3.19.0", "3.20.1", "4.0.1", "4.0.2", "4", 1, None):
+        self.assertEqual(
+            report(self.task, record, version="4.0.4"),
+            report(self.task, record, version="4.0.0"),
+        )
+        for version in (
+            "3.19.0",
+            "3.20.1",
+            "4.0.1",
+            "4.0.2",
+            "4.0.3",
+            "4.0.5",
+            "4",
+            1,
+            None,
+        ):
             with self.subTest(version=version):
                 with self.assertRaises(ValueError):
                     task_id(self.task, version=version)

@@ -1,6 +1,6 @@
 # Offline Bernstein reports
 
-`roplu.integrations.bernstein` maps a Bernstein 3.20.0 or 4.0.0 task to one Roplu execution report.
+`roplu.integrations.bernstein` maps a Bernstein 4.0.4, 4.0.0 or 3.20.0 task to one Roplu execution report.
 The 3.20.0 source reference is commit `c4d47fd85c637ec1714103cd5809a290700dad66`.
 The adapter uses plain dictionaries. It imports no Bernstein package, starts no
 work, posts no artifact and never changes a task's status.
@@ -9,12 +9,15 @@ work, posts no artifact and never changes a task's status.
 
 Save a trusted `Task.to_dict()` as a local JSON file. Set `state` and `attempt`
 to your existing Roplu home and saved attempt ID. Use the exact version
-that supplied the snapshot. Only 3.20.0 and 4.0.0 are supported.
+that supplied the snapshot. This checkout supports 4.0.4, 4.0.0 and 3.20.0.
+The original Roplu v0.2.0 download accepts 4.0.0 and 3.20.0 only.
+For a 4.0.4 snapshot use this checkout with Python 3.12 or newer, keeping
+your existing state and installation separate. Never relabel an older or newer snapshot.
 
 ```sh
 umask 077
-roplu --home "$state" --json bernstein-report "$attempt" \
-  --task-file task.json --bernstein-version 4.0.0 > report.json
+PYTHONPATH=src python3 -B -m roplu --home "$state" --json bernstein-report "$attempt" \
+  --task-file task.json --bernstein-version 4.0.4 > report.json
 jq '{key, task_id, attempt_id, decision, content_hash}' report.json
 ```
 

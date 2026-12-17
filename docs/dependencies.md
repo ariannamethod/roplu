@@ -51,7 +51,7 @@ request these files.
 | Optional scheduling and edge checks | Prefect 3.4.9 in a separate environment, Node for the edge tests | [Integrations](integrations.md) |
 | Local provider functions | Node 26.10.0, Miniflare 5.20261210.0 and esbuild 0.28.2 | [Provider lockfile](../deployment/provider-edge/package-lock.json), [local scope](provider-netlify.md) |
 | Optional workflow projection | Bernstein 4.0.0, Org Kit 0.2.0, Role Pack 0.1.0, reviewed Yople JSON | [Ecosystem](ecosystem.md) |
-| Optional report integration check | Bernstein 3.20.0 or 4.0.0 in the check environment | `tools/check_bernstein.py` |
+| Optional report integration check | Bernstein 4.0.4, 4.0.0 or 3.20.0 in the check environment | `tools/check_bernstein.py` |
 
 Run `make check` from a checkout. The isolated tool runs can require
 downloads on a cold cache. Set `ROPLU_DOCKER=1` only for live Docker tests.

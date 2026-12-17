@@ -1,6 +1,6 @@
 """Offline integration check. Run with PYTHONPATH=src python tools/check_bernstein.py.
 
-Requires Bernstein 3.20.0 or 4.0.0 in the operator's Python environment. All observations
+Requires Bernstein 3.20.0, 4.0.0 or 4.0.4 in the operator's Python environment. All observations
 are synthetic. The SQLite database and Bernstein evidence live in a fresh directory.
 """
 
