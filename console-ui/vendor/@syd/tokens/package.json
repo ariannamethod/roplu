@@ -1,0 +1,7 @@
+{
+  "name": "@syd/tokens",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "x-roplu-modification": "Roplu reduced this manifest to identify the selected local build inputs."
+}

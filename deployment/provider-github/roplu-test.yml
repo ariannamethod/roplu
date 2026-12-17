@@ -1,0 +1,42 @@
+name: Roplu private test
+run-name: Roplu ${{ inputs.run }} ${{ inputs.digest }}
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        type: string
+        required: true
+      digest:
+        type: string
+        required: true
+      commit:
+        type: string
+        required: true
+      seconds:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.event.repository.private && github.ref_type == 'tag' && github.sha == inputs.commit && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Run reviewed Roplu test
+        env:
+          TEST_DIGEST: ${{ inputs.digest }}
+          TEST_SECONDS: ${{ inputs.seconds }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TEST_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$TEST_SECONDS" =~ ^[1-9][0-9]{1,2}$ ]]
+          (( TEST_SECONDS >= 15 && TEST_SECONDS <= 300 ))
+          test -f roplu.test.cjs && test ! -L roplu.test.cjs
+          printf '%s  roplu.test.cjs\n' "$TEST_DIGEST" | sha256sum --check --status
+          env -i timeout -k 5 "$TEST_SECONDS" "$(command -v node)" --test roplu.test.cjs >/dev/null 2>&1

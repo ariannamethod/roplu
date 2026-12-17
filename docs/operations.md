@@ -1,0 +1,156 @@
+# Operate a local Roplu controller
+
+**After an interruption, check pending work before submitting anything.**
+Keep the original state directory and Docker Engine. Starting with a new
+database hides outstanding reservations.
+
+## Inspect the existing state
+
+Use a fresh POSIX shell. Set `root` to the absolute directory from the
+[install](install.md) or the exact run directory printed by the [demo](demo.md).
+For a versioned installation use `bin="$ROOT/current/bin"` and your original
+absolute `STATE` instead of the first two assignments. If you used a TOML
+file, add `--config "$CONFIG"` before `--home` in the function.
+
+```sh
+bin="${root:?Set root to the existing installation}/controller/bin"
+STATE="$root/state"
+roplu_here() {
+    test -s "${STATE:?}/state.sqlite3" || { echo "Check STATE" >&2; return 2; }
+    "${bin:?}/roplu" --home "$STATE" "$@"
+}
+roplu_here --json status
+roplu_here --json advice
+roplu_here pending
+roplu_here --json events --after 0
+```
+
+Confirm the expected workers and slots. Use this same function for commands
+suggested by the dashboard or advice. Events come in pages of up to 100.
+Replace `0` with the last processed `seq` to fetch the next page.
+
+| Observation | Meaning |
+| --- | --- |
+| `FREE` | The slot has no outstanding reservation. |
+| `counts.eligible` | Free slots with a fresh healthy worker, supported Docker profile and no worker or global drain. Check `blocked` in the advice output for the first blocker per slot. |
+| `counts.active` | Leased and held slots combined. A held slot still counts against capacity. |
+
+These snapshots do not probe Docker. Submission checks Docker and rejects a
+task and input revision already reserved on any slot. A deliberate repeat is
+possible after verified release.
+
+Match `roplu_here resources` to `roplu_here workers` and set `worker` to
+the worker ID. Heartbeats expire after 120 seconds by default. There is no
+background collector. Record `roplu_here heartbeat "$worker"` only after
+checking worker health. Pause new work with `roplu_here drain "$worker"`,
+then `roplu_here resume "$worker"` when ready. Neither releases a slot.
+`roplu_here lost "$worker"` marks a lost worker and holds its work.
+`roplu_here expire` applies holds across **all** stale workers.
+
+## Inspect the dashboard
+
+On a [trusted single-operator host](operator-access.md), run
+`roplu_here serve --port 0`. Open the printed loopback URL locally. Anyone
+with access to the port can read artifacts. Stop serving with Ctrl+C.
+
+In **Attempts**, search by task or ID across the latest 100 attempts and
+all unreleased ones. Select a task to inspect events, artifact verification
+and the cleanup receipt. Close the detail view and select **Refresh** for
+a fresh snapshot. Automatic refresh polls every ten seconds when active.
+
+- `/healthz` checks that the server can read SQLite. Check worker health
+  separately at `/api/v1/status`.
+- `/api/v1/events?after=0` uses the same exclusive cursor as the CLI.
+- `/metrics` exposes Prometheus gauges. Check `roplu_slots{state="HOLD"}`
+  and `roplu_workers{health="STALE"}`. Committed CPU and memory reflect
+  the limits reserved for outstanding work.
+
+## Cancel or recover an attempt
+
+Set `id` to the full attempt ID from `pending` or `roplu_here attempts`.
+Inspect `roplu_here --json attempt "$id"` and match the task and slot.
+To request cancellation, use `roplu_here cancel "$id"` in a second shell
+with the same setup. Check `cancel_requested` and the final record.
+The running controller may still own cleanup. Ctrl+C on a run can interrupt
+the controller without cancelling the worker.
+
+```text
+pending
+├─ No matching attempt → Check attempts and events. Confirm the ID and outcome.
+├─ Original controller still running → Let it finish or request cancellation.
+├─ action = review → No STARTING event. Review before withdrawing.
+└─ action = reconcile → Restore access to the original engine.
+   └─ roplu_here reconcile "$id"
+      ├─ RELEASED → Check the outcome and verified artifact.
+      └─ Still pending → Inspect the reason. Preserve state and investigate.
+```
+
+Reconciliation checks existing work, can honor a cancellation and remove
+an exited container, and never reruns tests. Release requires terminal
+evidence, a verified artifact and confirmed absence of the bound container.
+Read the result with `roplu_here artifact "$id"`. A released `UNKNOWN` leaves
+the test result unresolved. For execution commands, exit 1 can mean released
+`FAILED`, `CANCELLED` or `TIMEOUT`. Exit 3 warrants inspection.
+
+## Withdraw an unstarted attempt
+
+Check the exact ID, task, revision and slot in `roplu_here --json attempt "$id"`.
+If its owner is gone and the run is no longer wanted, use
+`roplu_here --json withdraw "$id"`. A live lock owner takes precedence.
+The command never launches a test. Read the resulting `terminal.non_execution`.
+
+| Evidence | Decision |
+| --- | --- |
+| No STARTING event | `NOT_DISPATCHED`. Release without Docker. No cleanup or exit is claimed. |
+| STARTING but no RUNNING event | Recover a lost create reply by exact name if necessary. Verify identity, created state and zero start timestamp. Stage `NEVER_STARTED`, remove without force and require absence on the same daemon. |
+| Staged withdrawal interrupted | Use `roplu_here reconcile "$id"` to check the saved bytes and finish cleanup. A changed identity or conflicting observation blocks release. |
+| Start authorized, missing create evidence or missing terminal result | Preserve the slot. Restore the original engine and reconcile the same ID. An absent container alone proves no result. |
+
+A successful withdrawal returns 0 and a verified `CANCELLED` record with
+no exit code. Repeating it returns the original evidence. A previously
+executed attempt cannot be withdrawn. A refusal leaves the slot's ownership
+unchanged. Treat a missing proof as an incident. Preserve the original state
+and engine records and keep admission drained during investigation. Do not
+edit SQLite, remove containers by hand or resubmit unresolved work. If the
+evidence cannot be recovered, the slot remains held and maintenance stays
+blocked. Elapsed time never authorizes reuse.
+
+## Update without losing history
+
+Follow the [offline upgrade procedure](upgrades.md) only with a prepared
+`current` symlink and trusted, schema-compatible versions. Run each step
+separately. Stop on any failure.
+
+1. Record `readlink "$ROOT/current"`. Run `"$bin/roplu-admin" --home "$STATE" drain`.
+   Require `drain=true`, `counts.active=0` and zero pending jobs on every
+   peer in `roplu_here --json status`. Check `roplu_here peer history` for
+   unresolved jobs and use `roplu_here peer recover NAME ID` for each original
+   operation. Only `RELEASED` and `NOT_STARTED` close peer jobs. Local holds
+   and unresolved peer jobs block backup, activation and kit removal.
+2. Quiesce services and writers. Choose a new absolute `BACKUP` path outside
+   state. Run `"$bin/roplu-admin" --home "$STATE" backup "$BACKUP"` and
+   retain the returned digest separately.
+3. Set `NEXT` to the exact installed version. Run
+   `"$bin/roplu-admin" --home "$STATE" activate "$ROOT" "$NEXT"`.
+   Verify the link, version, drain and idle status again. If interrupted
+   or rollback is uncertain, stay drained and keep services offline.
+4. Restart and check dependent services. Only after acceptance run
+   `"$bin/roplu-admin" --home "$STATE" resume`. Recheck status.
+   To revert code, repeat the procedure with the previous version.
+   Restore snapshots only into a new home for disaster recovery. Account
+   for all work since the snapshot before resuming.
+
+## Read the monitoring signals
+
+The overview leads with eligible slots. A free slot can still be ineligible
+during local drain, on a draining worker or after the last heartbeat expires.
+An expired heartbeat makes current health uncertain. Review Workers before
+deciding what to do. Open Settings to inspect local metrics, events, status
+and the controller API description.
+
+Metrics describe a snapshot. The six gauge families are workers, slots,
+attempts, outcomes, committed CPU cores and committed memory in bytes.
+Committed resources measure reservations, not utilization. Keep attempt IDs
+out of metric labels. Read events in sequence order and look up the execution
+record by its original attempt ID. A status snapshot is the authority for
+eligible capacity. No external telemetry destination is configured by default.

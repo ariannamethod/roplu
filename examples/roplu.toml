@@ -1,0 +1,8 @@
+# Choose a dedicated directory on a local disk. An explicit CLI home takes precedence.
+[roplu]
+home = "~/.local/share/roplu"
+timeout_s = 30         # 1 to 3600 seconds
+memory_mb = 128        # 16 to 8192 MiB
+cpus = 0.5             # 0.01 to 8.0, use a decimal point
+pids = 48              # 1 to 1024 processes
+heartbeat_ttl_s = 120  # 1 to 86400 seconds

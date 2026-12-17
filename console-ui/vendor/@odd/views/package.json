@@ -1,0 +1,7 @@
+{
+  "name": "@odd/views",
+  "version": "0.1.1",
+  "type": "module",
+  "private": true,
+  "x-roplu-modification": "Roplu reduced this manifest to identify the selected local build inputs."
+}

@@ -1,0 +1,61 @@
+# Shipped execution profiles. Never read a file supplied by a job or by the CWD.
+# Keep v1 available for receipt verification. New image families need a new revision.
+version = 1
+
+[vm.aws-ec2]
+os = "Debian 13"
+architecture = "amd64"
+image_owner = "136693071363"
+image_prefix = "debian-13-amd64-"
+python_machine = "t3.micro"
+guest_machine = "t3.small"
+zone_suffix = "a"
+network_cidr = "10.234.117.0/24"
+subnet_cidr = "10.234.117.0/28"
+disk_gb = 8
+disk_type = "gp3"
+
+[vm.gcp-compute]
+os = "Debian 13"
+architecture = "amd64"
+image_project = "debian-cloud"
+image_prefix = "debian-13-trixie-v"
+python_machine = "e2-micro"
+guest_machine = "e2-small"
+subnet_cidr = "10.247.239.0/28"
+disk_gb = 10
+disk_type = "pd-standard"
+python_duration_s = 300
+guest_duration_s = 600
+
+[vm.oci]
+os = "Canonical Ubuntu"
+architecture = "amd64"
+image_prefix = "Canonical-Ubuntu-24.04-"
+python_machine = "VM.Standard.E2.1.Micro"
+guest_machine = "VM.Standard.E2.1.Micro"
+network_cidr = "10.247.210.0/24"
+subnet_cidr = "10.247.210.0/28"
+disk_gb = 50
+vpus_per_gb = 10
+
+[service.aws-lambda]
+runtime = "nodejs24.x"
+memory_mb = 256
+
+[service.azure-jobs]
+cpu = 0.25
+memory = "0.5Gi"
+
+[service.fly]
+cpu_kind = "shared"
+cpus = 1
+memory_mb = 512
+
+[service.huggingface]
+flavor = "cpu-basic"
+
+[service.defang]
+cpus = 1.0
+mem_limit = "256m"
+pids_limit = 64

@@ -1,0 +1,7 @@
+{
+  "schema": "roplu.device.v1",
+  "device_id": "device-01",
+  "connected": null,
+  "observed_at": "2026-01-01T00:00:00Z",
+  "health": "UNKNOWN"
+}

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["uv_build==0.11.3"]
+build-backend = "uv_build"
+
+[project]
+name = "roplu"
+version = "0.2.0"
+description = "Self-hosted infrastructure for AI agents to run approved workloads and verify cleanup."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "ATTRIBUTION.md", "licenses/bernstein/*", "licenses/yople/*"]
+dependencies = []
+
+[tool.uv.build-backend]
+source-exclude = ["**/node_modules/**", "**/.wrangler/**", "**/.terraform/**", "**/.roplu-providers/**", "**/__pycache__/**", "**/*.pyc", "**/*.tfstate*", "**/.dev.vars*", "**/.env*"]
+source-include = ["Makefile", "requirements-dev.*", "deployment/**", "examples/**", "docs/**", "tests/**", "tools/**", "SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md"]
+
+[tool.ruff.format]
+exclude = ["src/roplu/evidence/artifact_uri.py", "tests/compat/**"]
+
+[tool.mypy]
+python_version = "3.12"
+
+[project.scripts]
+roplu = "roplu.cli:main"
+roplu-admin = "roplu.admin:main"

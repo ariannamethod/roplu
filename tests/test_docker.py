@@ -1,0 +1,179 @@
+"""Exercise Docker command construction without a daemon or external processes."""
+
+import json
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from roplu.state.config import IMAGE
+from roplu.execution.docker import Docker
+from roplu.execution.local_engine import LocalEngine
+
+ATTEMPT = "a" * 32
+CID = "c" * 64
+NAME = f"roplu-{ATTEMPT}"
+LIMITS = dict(memory_mb=128, cpus=0.5, pids=48, timeout_s=12)
+
+
+class DockerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cli = self.enterContext(patch.object(LocalEngine, "command"))
+        self.enterContext(
+            patch("roplu.execution.local_engine.shutil.which", return_value="/docker")
+        )
+        self.enterContext(patch.object(Path, "is_socket", return_value=True))
+        self.enterContext(patch.object(Path, "read_text", return_value="wrapper"))
+        self.enterContext(
+            patch.dict("os.environ", {"DOCKER_HOST": "unix:///local"}, clear=True)
+        )
+        self.cli.return_value = "daemon"
+        self.engine = Docker()
+        self.cli.reset_mock()
+        self.record = [CID, "/" + NAME, ATTEMPT, IMAGE, "exited", 1, False, ""]
+
+    def observe(self, status: str = "exited") -> None:
+        self.record[4:7] = [status, int(status == "exited"), status == "running"]
+        self.cli.side_effect = [
+            "daemon",
+            CID,
+            "daemon",
+            json.dumps(self.record),
+            "daemon",
+            "",
+        ]
+
+    def create(self) -> None:
+        self.cli.side_effect = ["daemon", CID, "daemon"]
+        self.assertEqual(self.engine.create(ATTEMPT, LIMITS), CID)
+
+    def test_profile_and_single_start(self) -> None:
+        self.create()
+        args = self.cli.call_args_list[1].args
+        self.assertEqual(args[-5:], ("--entrypoint", "node", IMAGE, "-e", "wrapper"))
+        for flag in (
+            "--pull=never",
+            "--restart=no",
+            "--network=none",
+            "--read-only",
+            "--cap-drop=ALL",
+            "--memory=128m",
+            "--memory-swap=128m",
+            "--cpus=0.5",
+            "--pids-limit=48",
+            "--interactive",
+            "--name=" + NAME,
+            "--label=roplu.attempt=" + ATTEMPT,
+        ):
+            self.assertIn(flag, args)
+        self.assertFalse(
+            any(
+                x.startswith(("--rm", "--mount", "--volume", "--privileged"))
+                for x in args
+            )
+        )
+        self.observe("created")
+        self.engine.start(CID, b"input", 12)
+        self.cli.assert_called_with(
+            "container",
+            "start",
+            "--attach",
+            "--interactive",
+            CID,
+            payload=b"input",
+            timeout=12,
+            attach=True,
+        )
+        with self.assertRaises(RuntimeError):
+            self.engine.start(CID, b"input", 12)
+
+    def test_exact_recovery_and_exit(self) -> None:
+        self.observe()
+        result = self.engine.inspect(ATTEMPT, None)
+        self.assertIn("name=^/" + NAME + "$", self.cli.call_args_list[1].args)
+        self.assertEqual(
+            result,
+            dict(
+                container_id=CID,
+                attempt_id=ATTEMPT,
+                status="exited",
+                exit_code=1,
+                daemon_id="daemon",
+            ),
+        )
+
+    def test_absence_requires_success_and_same_daemon(self) -> None:
+        self.cli.side_effect = ["daemon", "", "daemon"]
+        self.assertIsNone(self.engine.inspect(ATTEMPT, CID))
+        self.cli.assert_any_call(
+            "container",
+            "ls",
+            "-a",
+            "--no-trunc",
+            "--filter",
+            "id=" + CID,
+            "--format",
+            "{{.ID}}",
+        )
+        for reply in ("d" * 64, CID + "\n" + CID, "bad", RuntimeError()):
+            self.cli.side_effect = ["daemon", reply, "daemon"]
+            with self.assertRaises(RuntimeError):
+                self.engine.inspect(ATTEMPT, CID)
+        self.cli.side_effect = ["daemon", "", "changed"]
+        with self.assertRaises(RuntimeError):
+            self.engine.inspect(ATTEMPT, CID)
+
+    def test_bad_observations_block_mutations(self) -> None:
+        for index, bad in enumerate(
+            ("d" * 64, "wrong", "b" * 32, "other", "paused", True, True, "error")
+        ):
+            record = self.record.copy()
+            record[index] = bad
+            for action in (self.engine.stop, self.engine.remove):
+                self.cli.side_effect = [
+                    "daemon",
+                    CID,
+                    "daemon",
+                    json.dumps(record),
+                    "daemon",
+                ]
+                with self.assertRaises(RuntimeError):
+                    action(ATTEMPT, CID)
+        self.cli.side_effect = ["daemon", CID, "daemon", "{", "daemon"]
+        with self.assertRaises(RuntimeError):
+            self.engine.inspect(ATTEMPT, CID)
+
+    def test_recheck_before_stop_and_nonforced_remove(self) -> None:
+        self.observe("running")
+        with self.assertRaises(RuntimeError):
+            self.engine.remove(ATTEMPT, CID)
+        self.observe("running")
+        self.engine.stop(ATTEMPT, CID)
+        self.cli.assert_called_with("container", "stop", "--timeout=2", CID)
+        self.observe()
+        self.engine.remove(ATTEMPT, CID)
+        self.cli.assert_called_with("container", "rm", CID)
+
+    def test_attachment_timeout_consumes_dispatch(self) -> None:
+        self.create()
+        self.record[4:7] = ["created", 0, False]
+        self.cli.side_effect = [
+            "daemon",
+            CID,
+            "daemon",
+            json.dumps(self.record),
+            "daemon",
+            TimeoutError(),
+        ]
+        with self.assertRaises(TimeoutError):
+            self.engine.start(CID, b"input", 12)
+        with self.assertRaises(RuntimeError):
+            self.engine.start(CID, b"input", 12)
+
+    def test_reject_invalid_selectors_and_quotas_before_cli(self) -> None:
+        with self.assertRaises(ValueError):
+            self.engine.inspect(ATTEMPT, CID[:12])
+        with self.assertRaises(ValueError):
+            self.engine.inspect(".*", None)
+        with self.assertRaises(ValueError):
+            self.engine.create(ATTEMPT, {**LIMITS, "pids": -1})
+        self.cli.assert_not_called()

@@ -1,0 +1,116 @@
+/* Opt-in component styles. Override --odd-* on any ancestor, including a dark theme. */
+.odd-button, .odd-choices label > span, .table-wrap .table-page-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--syd-space-2, 8px);
+  min-height: 38px;
+  padding: 7px var(--syd-space-3, 12px);
+  border: 1px solid var(--odd-border, #c6d2cd);
+  border-radius: var(--syd-radius-control, 6px);
+  color: var(--odd-ink, #203731);
+  background: var(--odd-surface, #fff);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  box-shadow: 0 1px 2px #1028200d;
+  transition: background-color .14s, border-color .14s, box-shadow .14s;
+}
+.odd-button.odd-primary, .odd-button.odd-danger {
+  color: var(--odd-on-accent, white);
+  background: var(--odd-accent, #115944);
+  border-color: transparent;
+  box-shadow: inset 0 1px #ffffff24, 0 1px 2px #10282026;
+}
+.odd-button.odd-danger { background: var(--odd-danger, #aa302a); }
+.odd-button.odd-quiet, .odd-choices label > span {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.odd-icon, .odd-choices label > span > span { display: inline-flex; flex: none; }
+.odd-button:not(:disabled):hover, .odd-choices input:enabled + span:hover,
+.table-wrap .table-page-button[aria-disabled="false"]:hover {
+  border-color: var(--odd-accent, #115944);
+  box-shadow: inset 0 0 0 40px #68827c1a;
+}
+.odd-button:not(:disabled):active { box-shadow: inset 0 2px 5px #12282038; }
+.odd-button:disabled, .odd-choices input:disabled + span, .table-page-button[aria-disabled="true"] {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.odd-button[aria-busy="true"] { cursor: progress; }
+.odd-segmented { min-width: 0; padding: 0; margin: 0; border: none; }
+.odd-segmented legend { font-weight: 600; padding: 0; margin-bottom: 8px; }
+.odd-choices {
+  display: flex;
+  padding: 4px;
+  gap: 3px;
+  border-radius: 9px;
+  background: var(--odd-soft, #edf1ef);
+}
+.odd-choices label { position: relative; display: flex; flex: 1; min-width: 0; }
+.odd-choices input, .table-caption {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.odd-choices label > span { width: 100%; padding: 6px; min-height: 34px; color: var(--odd-muted, #475952); }
+.odd-choices input:checked + span {
+  background: var(--odd-surface, white);
+  border-color: var(--odd-border, #c6d2cd);
+  color: var(--odd-selected, #115944);
+  box-shadow: 0 1px 3px #12282318;
+}
+.odd-button:focus-visible, .odd-choices input:focus-visible + span, .table-wrap :focus-visible {
+  outline: 2px solid var(--odd-focus, #007967);
+  outline-offset: 2px;
+}
+.table-wrap .table-sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  padding: 4px 0;
+  min-height: 36px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.table-wrap .table-sort-button:focus-visible { outline-offset: -1px; }
+.table-wrap .table-sort-button:hover, .table-wrap th[aria-sort] { color: var(--odd-selected, #115944); }
+.table-wrap .table-pagination, .table-wrap .table-page-size, .table-wrap .table-page-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.table-wrap .table-pagination, .table-wrap .table-mobile-sort {
+  padding: 10px 14px;
+  font-size: .92em;
+  background: var(--odd-soft, #edf1ef);
+}
+.table-wrap .table-page-range { margin-inline-start: auto; }
+.table-wrap .table-page-button { min-width: 38px; padding: 4px; }
+.table-wrap .table-mobile-sort { display: none; }
+@media (max-width: 760px) {
+  .table-wrap .table-mobile-sort { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+  .table-wrap:has(.table-mobile-sort) thead { display: none; }
+  .table-wrap .table-page-buttons { flex: 1 0 100%; justify-content: space-between; }
+  .odd-button, .odd-choices label > span, .table-wrap .table-page-button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .odd-button, .odd-choices label > span, .table-wrap .table-page-button { transition: none; }
+}
+@media (forced-colors: active) {
+  .odd-choices input:checked + span { border: 2px solid Highlight; text-decoration: underline; }
+  .odd-button:focus-visible, .odd-choices input:focus-visible + span, .table-wrap :focus-visible { outline-color: Highlight; }
+}

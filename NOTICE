@@ -1,0 +1,18 @@
+Roplu
+Sip Your Drink
+
+This distribution includes artifact URI handling and tests from Bernstein.
+Original notice follows.
+
+Bernstein
+Copyright 2026 Alex Chernysh
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+The Apache-2.0 code grant does not include rights to the project
+name — see TRADEMARKS.md.
+
+Roplu also adapts the distribution verifier and credits related test cases from Yople.
+Original upstream notice follows.
+
+bernstein-addons
+Copyright 2026 Alex Chernysh

@@ -1,0 +1,67 @@
+# Changelog
+
+## 0.2.0 · Recovery across clouds
+
+### Execution profiles
+
+- Inspect [VM and service settings](docs/providers.md#execution-profiles) offline with `python3 -m roplu.providers profiles`. Review the final machine, image and network before you approve a temporary VM.
+- Keep the [Node worker image pins](src/roplu/state/worker.toml) consistent across the controller, SSH bundle and deployment recipes.
+
+### In-guest agents
+
+- Run [one bounded recovery agent](docs/guest-agent.md) on a disposable CPU VM with pinned open weights. Bootstrap permits HTTPS downloads. The model runs in a fresh network namespace.
+- Bind model turns, selected tools and the guest program to the provider receipt and Bernstein artifact. Keep handoffs on one execution profile and check each guest boot fingerprint.
+- Add a private Bernstein board helper for the Yople recovery drill. Approval and provisioning stay separate. The original isolated Python mode remains available.
+
+### Verified handoffs
+
+- Carry a bounded, digest-checked JSON result between isolated cloud jobs. Verify a sequence of Bernstein reports against the original Yople stages with [the handoff checker](docs/cloud-handoffs.md).
+- Check the exact Node execution result for Deno and Railway. An empty command channel can no longer produce a passing receipt.
+- Exercise the Debian adapter with a local OpenSSH bridge, serial transport and Docker inside an emulated x86-64 guest.
+
+### Provider operations
+
+- Track one reviewed input, provider operation and teardown across restarts. The [matrix](docs/providers.md) separates cloud VM checks, existing hosts, local runtimes and contract tests.
+- Match provider receipts to reviewed workflow stages and export a Bernstein report for independent review.
+- Keep provider execution behind the operator CLI. Inventory, console, API and MCP permissions are unchanged.
+
+## 0.1.0 · Controller baseline
+
+- Added a local console with saved themes, keyboard navigation, sortable
+  tables, audit filters and separate evidence for results and cleanup.
+- Added an offline kit, a local metrics endpoint and reproducible packages.
+
+- Added paired Docker hosts over SSH, a checked offline peer installer,
+  approval by input digest and recovery of the original operation.
+- Added Fleet, Recovery and Audit to the read-only console, including
+  remote jobs and verification of previously saved receipts.
+- Added 33 scoped inventory formats and 31 explicit live readers.
+  Offline inventory never grants a worker slot.
+- Added private VM recipes for AWS, Google, Azure and Oracle with mocked
+  plans, plus optional Prefect, batch verification and edge receipt adapters.
+
+- Added explicit withdrawal for abandoned reservations and containers
+  proven never to have started. Recovery verifies stored evidence on retry.
+- Tested an offline Debian AMD64 guest with a local Docker worker, a
+  separate data disk and rollback between two controller versions.
+- Included original license and notice files and expanded source credits
+  for the distribution tests. Updated the software inventory.
+
+### Local operation
+
+The first development preview runs trusted CommonJS tests on a single
+operator-controlled Docker host.
+
+- Added SQLite worker registration, atomic reservations, heartbeat expiry,
+  drain controls and per-attempt event history.
+- Added resource limits and separate host and worker deadlines. Lost replies
+  retain the slot until reconciliation can verify the result and cleanup.
+- Added a local CLI, loopback read API, dashboard, metrics and execution
+  records with separately verifiable result bytes.
+- Added versioned exporters, offline Bernstein report mapping, and fixture
+  contracts for edge and device capabilities.
+- Added a digest-checked offline installer, drained snapshots and atomic
+  version switching with health-based rollback for schema-compatible updates.
+
+See the [readiness matrix](docs/readiness.md) for reproduced environments,
+experimental features and blocked profiles.

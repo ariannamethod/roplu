@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Roplu execution record v1",
+  "description": "A local snapshot of one attempt. Use verify_record for digest and identity checks. The digest covers the canonical JSON object without record_digest. It does not authenticate the source.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "attempt", "events", "artifact", "release", "record_digest"],
+  "properties": {
+    "schema": {"const": "roplu.execution.v1"},
+    "attempt": {"$ref": "#/$defs/attempt"},
+    "events": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/event"}},
+    "artifact": {"anyOf": [{"$ref": "#/$defs/artifact"}, {"type": "null"}]},
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["released", "reason"],
+      "properties": {
+        "released": {"type": "boolean"},
+        "reason": {"type": "string"}
+      }
+    },
+    "record_digest": {"$ref": "#/$defs/digest"}
+  },
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"},
+    "attemptId": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "containerId": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "outcome": {"enum": ["SUCCEEDED", "FAILED", "CANCELLED", "TIMEOUT", "UNKNOWN"]},
+    "exitCode": {"type": "integer", "minimum": 0, "maximum": 255},
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["timeout_s", "memory_mb", "cpus", "pids"],
+      "properties": {
+        "timeout_s": {"type": "integer", "minimum": 1, "maximum": 3600},
+        "memory_mb": {"type": "integer", "minimum": 16, "maximum": 8192},
+        "cpus": {"type": "number", "minimum": 0.01, "maximum": 8},
+        "pids": {"type": "integer", "minimum": 1, "maximum": 1024}
+      }
+    },
+    "identity": {
+      "type": "object",
+      "required": ["attempt_id", "container_id", "daemon_id"],
+      "properties": {
+        "attempt_id": {"$ref": "#/$defs/attemptId"},
+        "container_id": {"$ref": "#/$defs/containerId"},
+        "daemon_id": {"type": "string", "minLength": 1}
+      }
+    },
+    "terminal": {
+      "$ref": "#/$defs/identity",
+      "unevaluatedProperties": false,
+      "required": ["exit_code", "outcome"],
+      "properties": {
+        "exit_code": {"$ref": "#/$defs/exitCode"},
+        "outcome": {"$ref": "#/$defs/outcome"}
+      }
+    },
+    "withdrawal": {
+      "description": "Non-execution receipt. No process exit was observed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempt_id", "daemon_id", "container_id", "outcome", "non_execution"],
+      "properties": {
+        "attempt_id": {"$ref": "#/$defs/attemptId"},
+        "daemon_id": {"type": "string", "minLength": 1},
+        "container_id": {"anyOf": [{"$ref": "#/$defs/containerId"}, {"type": "null"}]},
+        "outcome": {"const": "CANCELLED"},
+        "non_execution": {"enum": ["NOT_DISPATCHED", "NEVER_STARTED"]}
+      },
+      "if": {"properties": {"non_execution": {"const": "NOT_DISPATCHED"}}},
+      "then": {"properties": {"container_id": {"type": "null"}}},
+      "else": {"properties": {"container_id": {"$ref": "#/$defs/containerId"}}}
+    },
+    "cleanup": {
+      "$ref": "#/$defs/identity",
+      "unevaluatedProperties": false,
+      "required": ["absent"],
+      "properties": {"absent": {"const": true}}
+    },
+    "attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id", "task_id", "resource_id", "worker_id", "node_id", "phase",
+        "outcome", "created_at", "updated_at", "input_revision", "image",
+        "limits", "daemon_id", "container_id", "exit_code", "cancel_requested",
+        "reason", "terminal", "artifact_digest", "cleanup", "released_at"
+      ],
+      "properties": {
+        "id": {"$ref": "#/$defs/attemptId"},
+        "task_id": {"$ref": "#/$defs/id"},
+        "resource_id": {"$ref": "#/$defs/id"},
+        "worker_id": {"$ref": "#/$defs/id"},
+        "node_id": {"$ref": "#/$defs/id"},
+        "phase": {"enum": ["RESERVED", "STARTING", "RUNNING", "VERIFYING", "HOLD", "RELEASED"]},
+        "outcome": {"anyOf": [{"$ref": "#/$defs/outcome"}, {"type": "null"}]},
+        "created_at": {"$ref": "#/$defs/timestamp"},
+        "updated_at": {"$ref": "#/$defs/timestamp"},
+        "input_revision": {"type": "string", "pattern": "^([0-9a-f]{40}|(sha256:)?[0-9a-f]{64})$"},
+        "image": {"type": "string", "pattern": "^node@sha256:[0-9a-f]{64}$"},
+        "limits": {"$ref": "#/$defs/limits"},
+        "daemon_id": {"type": "string", "minLength": 1},
+        "container_id": {"anyOf": [{"$ref": "#/$defs/containerId"}, {"type": "null"}]},
+        "exit_code": {"anyOf": [{"$ref": "#/$defs/exitCode"}, {"type": "null"}]},
+        "cancel_requested": {"enum": [0, 1]},
+        "reason": {"type": ["string", "null"]},
+        "terminal": {"anyOf": [{"$ref": "#/$defs/terminal"}, {"$ref": "#/$defs/withdrawal"}, {"type": "null"}]},
+        "artifact_digest": {"anyOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]},
+        "cleanup": {"anyOf": [{"$ref": "#/$defs/cleanup"}, {"type": "null"}]},
+        "released_at": {"anyOf": [{"$ref": "#/$defs/timestamp"}, {"type": "null"}]}
+      },
+      "if": {"properties": {"terminal": {"$ref": "#/$defs/withdrawal"}}},
+      "then": {
+        "properties": {
+          "outcome": {"const": "CANCELLED"},
+          "cancel_requested": {"const": 1},
+          "exit_code": {"type": "null"},
+          "artifact_digest": {"$ref": "#/$defs/digest"}
+        },
+        "if": {"properties": {"terminal": {"properties": {"non_execution": {"const": "NOT_DISPATCHED"}}}}},
+        "then": {
+          "properties": {
+            "phase": {"const": "RELEASED"},
+            "container_id": {"type": "null"},
+            "cleanup": {"type": "null"}
+          }
+        },
+        "else": {
+          "properties": {
+            "phase": {"enum": ["VERIFYING", "HOLD", "RELEASED"]},
+            "container_id": {"$ref": "#/$defs/containerId"}
+          },
+          "if": {"properties": {"phase": {"const": "RELEASED"}}},
+          "then": {"properties": {"cleanup": {"$ref": "#/$defs/cleanup"}}},
+          "else": {"properties": {"cleanup": {"type": "null"}}}
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "kind", "at", "detail"],
+      "properties": {
+        "seq": {"type": "integer", "minimum": 1},
+        "kind": {"enum": ["RESERVED", "STARTING", "BOUND", "RUNNING", "CANCEL_REQUESTED", "VERIFYING", "WITHDRAWN", "HOLD", "RELEASED"]},
+        "at": {"$ref": "#/$defs/timestamp"},
+        "detail": {"type": "object"},
+        "attempt_id": {"$ref": "#/$defs/attemptId"}
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["digest", "size", "verified"],
+      "properties": {
+        "digest": {"$ref": "#/$defs/digest"},
+        "size": {"type": "integer", "minimum": 0},
+        "verified": {"type": "boolean"}
+      }
+    }
+  }
+}

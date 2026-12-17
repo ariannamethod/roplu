@@ -1,0 +1,4 @@
+# Release pins for Node workers. See docs/vm.md for the AMD64 image config.
+[node]
+index = "node@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070"
+amd64_config = "sha256:7dfa97071740a6730106eca79b14d317ab14856f0f1e0ada9e911f50f1ddfaa9"

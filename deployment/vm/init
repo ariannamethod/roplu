@@ -1,0 +1,23 @@
+#!/bin/sh
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8
+umask 077
+mount -t proc proc /proc 2>/dev/null || :
+mount -t sysfs sys /sys 2>/dev/null || :
+test -b /dev/vda || mount -t devtmpfs devtmpfs /dev
+mkdir -p /run /dev/pts /dev/shm /sys/fs/cgroup /state /payload
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+mount -t cgroup2 cgroup2 /sys/fs/cgroup
+echo "Guest $(uname -mr) Debian $(cat /etc/debian_version) $(dpkg --print-architecture)"
+ip link set lo up
+result=1
+if mount /dev/vdb /state && mount -o ro /dev/vdc /payload; then
+    /bin/sh /payload/check.sh && result=0
+fi
+test ! -e /run/docker.pid || kill "$(cat /run/docker.pid)"
+for _ in $(seq 1 25); do test -e /run/docker.pid || break; sleep 1; done
+sync
+umount /payload
+umount /state || result=1
+echo "ROPLU_VM_RESULT=$result"
+busybox poweroff -f

@@ -1,0 +1,80 @@
+"""Bounded Docker CLI transport restricted to a local engine."""
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+from urllib.parse import urlsplit
+
+
+class LocalEngine:
+    """Pin the resolved Unix endpoint instead of following later context changes."""
+
+    def __init__(self) -> None:
+        tool = shutil.which("docker")
+        if not tool:
+            raise RuntimeError("docker CLI not found")
+        self._cli = [tool]
+        self._env = {
+            key: os.environ[key]
+            for key in ("HOME", "PATH", "DOCKER_CONFIG")
+            if key in os.environ
+        }
+        override = os.environ.get("DOCKER_CONTEXT")
+        host = os.environ.get("DOCKER_HOST") if not override else None
+        if not host:
+            self._env.update({"DOCKER_CONTEXT": override} if override else {})
+            host = self.command(
+                "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"
+            )
+            self._env.pop("DOCKER_CONTEXT", None)
+        target = urlsplit(host)
+        if (
+            target.scheme != "unix"
+            or target.netloc
+            or target.query
+            or target.fragment
+            or not target.path.startswith("/")
+            or not Path(target.path).is_socket()
+        ):
+            raise ValueError("Roplu requires a local Docker Unix socket")
+        self._cli.extend(["--host", host])
+        self.daemon_id = self.command("info", "--format", "{{.ID}}")
+        if not self.daemon_id or any(c.isspace() for c in self.daemon_id):
+            raise RuntimeError("no Docker daemon identity")
+
+    def verify(self) -> None:
+        if self.command("info", "--format", "{{.ID}}") != self.daemon_id:
+            raise RuntimeError("Docker daemon identity changed")
+
+    def command(
+        self,
+        *args: str,
+        payload: bytes | None = None,
+        timeout: int = 10,
+        attach: bool = False,
+    ) -> str:
+        """Request only fixed, small projections. Attached test output is discarded."""
+        try:
+            result = subprocess.run(
+                [*self._cli, *args],
+                env=self._env,
+                timeout=timeout,
+                input=payload,
+                stdin=subprocess.DEVNULL if payload is None else None,
+                stdout=subprocess.DEVNULL if attach else subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            raise TimeoutError("Docker operation exceeded time limit") from None
+        except OSError:
+            raise RuntimeError("Docker CLI unavailable") from None
+        if attach:
+            # A test failure can also yield a nonzero CLI status. Always inspect.
+            return ""
+        if result.returncode or len(result.stdout) > 65536:
+            raise RuntimeError(
+                f"Docker {args[0]} failed or returned excessive metadata"
+            )
+        return result.stdout.decode("utf-8").strip()

@@ -1,0 +1,220 @@
+<a href="https://www.roplu.com/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/readme-dark.svg">
+    <img src="docs/brand/readme-light.svg" width="256" alt="Roplu">
+  </picture>
+</a>
+
+# Self-hosted infrastructure for AI agents
+
+[Website](https://www.roplu.com/) · [Infrastructure](https://www.roplu.com/infrastructure/) · [Interactive cloud drill](https://demo.roplu.com/#cloud-drill) · [Install](docs/kit.md) · [Docs](https://www.roplu.com/docs/) · [Module map](docs/modules.md)
+
+Choose where an agent's work runs. Roplu can use a Docker host you control,
+attach to a trusted worker or provision a temporary VM for an approved task.
+The controller records the outcome and checks cleanup separately.
+
+If you use Claude Code, [connect the read-only catalog](https://www.roplu.com/connect/)
+for setup and recovery instructions. [Load the plugin](https://www.roplu.com/connect/#claude-plugin)
+to use `/roplu:setup` or `/roplu:recover`. You run the commands. The catalog
+cannot inspect your machines or start a job.
+
+## Plan, run and verify
+
+1. **Plan.** [Inspect your inventory](docs/collect-inventory.md). Choose a
+   target, review the workload, permissions and cost, then approve the exact
+   [provider plan](docs/providers.md). [Inspect VM and service defaults](docs/providers.md#execution-profiles) offline.
+2. **Run.** Use your own account or an existing machine. The experimental
+   operator CLI can start a job, create a temporary resource or run a local
+   check, depending on the adapter. A local simulation exercises only the
+   components named in the [coverage table](docs/providers.md#what-actually-runs).
+3. **Verify.** Keep the original operation key. Check the result and the
+   cleanup receipt before handing work to the next agent. The provider may
+   retain records after a job ends.
+
+**33 inventory entries.** Of these, 25 have a provider-side operation,
+3 use an existing host or app and 5 run locally only. These are distinct
+targets, including multiple services from the same provider. Live trials
+covered temporary VMs on AWS, Google Cloud and Oracle Cloud, plus an
+[existing Linux NAS over SSH](docs/provider-hosts.md).
+
+**Lost the reply?** Inspect the original attempt before submitting anything
+again. In a local Docker trial the submitting process stopped while the
+worker was running. The container exited with code `0`, but Roplu could
+no longer confirm that the worker received the full test. The result
+stayed `UNKNOWN`. After verifying cleanup, Roplu released the slot.
+The test was submitted once.
+
+## What changed in 0.2.0
+
+[Run a recovery drill across three clouds](docs/guest-agent.md) with Bernstein
+and a Yople workflow. On each temporary VM a small CPU model picks one of
+two tools at a time. Roplu checks each result and verifies teardown before
+the next handoff. In the recorded exercise AWS took a snapshot, Google Cloud
+rejected a damaged copy and restored a verified backup. Oracle Cloud
+matched **22 of 22** synthetic records. Two unknown outcomes stayed unknown.
+
+The drill runs a fixed recovery workflow with synthetic data. It requires
+a reviewed source checkout, cloud accounts, explicit approval for each
+operation and temporary downloads. The guest profile accepts only the
+three defined stages and their fixed tool menus.
+Start with the [local demo](docs/demo.md) for a test without a cloud account.
+
+**Single trusted operator.** The default Docker worker runs small, self-contained
+Node.js tests. The reference setup uses macOS on Apple silicon and Docker
+Desktop with Linux ARM64 containers. The [Debian AMD64 profile](docs/vm.md)
+was exercised under QEMU. See the [readiness matrix](docs/readiness.md) for
+platform details and limitations.
+
+Already running a test? Open the [console](docs/console.md), choose **Fleet → Peer jobs**
+and copy the recovery command for the original operation. For a test submitted
+on the local controller, use **Recovery** instead.
+
+## Quick start
+
+For 0.2.0, use the verified release files and check the digest. Roplu does not distribute this release through PyPI or npm.
+
+Use one trusted POSIX shell in the checkout root on local disk. Install
+Python 3.12+ with SQLite, uv 0.11.3 and the Docker CLI. Select a local
+Docker Engine over a Unix socket and [cache the pinned Node image](docs/install.md#run-the-included-test).
+Roplu never pulls images automatically.
+
+For a fully offline installation use the [verified kit](docs/kit.md).
+The source build below uses the network for uncached build dependencies. Keep the printed directory for
+recovery. Stop if a command fails.
+
+```sh
+umask 077
+mkdir -p "$PWD/.roplu"
+root=$(mktemp -d "$PWD/.roplu/quickstart.XXXXXXXX")
+printf 'Controller and state in %s\n' "$root"
+uv build --wheel --out-dir "$root"
+uv venv --offline --python python3 "$root/controller"
+py="$root/controller/bin/python"
+uv pip install --offline --python "$py" "$root/roplu-0.2.0-py3-none-any.whl"
+roplu_demo() { "$root/controller/bin/roplu" --home "$root/state" "$@"; }
+roplu_demo doctor
+```
+
+Register one slot and run the [capacity tests](examples/workload/capacity.test.cjs).
+They count two free slots in a mixed inventory and zero in an empty one.
+
+```sh
+roplu_demo register local worker slot
+roplu_demo heartbeat worker
+roplu_demo --json run slot examples/workload --task test-capacity > "$root/run.json"
+id=$("$py" -I -c 'import json, sys; print(json.load(sys.stdin)["id"])' < "$root/run.json")
+roplu_demo --json attempt "$id"
+roplu_demo artifact "$id"
+roplu_demo status
+```
+
+Expect one free slot. The [full walkthrough](docs/demo.md) also checks the
+event history and the SHA-256 digest of the stored result.
+
+## Read the execution record
+
+Check **both** the test outcome and the reservation phase. In this abbreviated
+synthetic record, `SUCCEEDED` means the tests passed and `RELEASED` means
+Roplu verified cleanup. A failing test can also release its slot.
+
+```json
+{
+  "schema": "roplu.execution.v1",
+  "attempt": {
+    "task_id": "test-capacity",
+    "resource_id": "slot",
+    "outcome": "SUCCEEDED",
+    "exit_code": 0,
+    "phase": "RELEASED",
+    "cleanup": {"absent": true}
+  },
+  "artifact": {"verified": true},
+  "release": {"released": true}
+}
+```
+
+The [full record](docs/execution-v1.schema.json) includes the attempt ID,
+input revision, image, events and digests. Digests check consistency.
+They do not authenticate the producer. Roplu discards raw test output.
+
+## How a slot moves through the system
+
+```mermaid
+flowchart LR
+    Files[Local .cjs snapshot] --> CLI[Operator CLI]
+    CLI <-->|Reservation and evidence| DB[(Local SQLite)]
+    CLI <-->|Unix socket| Engine[Docker Engine]
+    Engine --> Worker[Short-lived Node container]
+    DB --> API[Read-only loopback API]
+    API --> Dashboard[Dashboard]
+```
+
+1. **Reserve.** A free slot is unoccupied. `roplu_demo advice` also checks
+   recorded worker health, heartbeat age, backend and drain status. Submission
+   checks Docker and rejects duplicate outstanding work for the same task
+   and input, even on another slot.
+2. **Run.** The worker receives up to 32 top-level `.cjs` files (256 KiB
+   encoded) over stdin and runs `node --test` without dependency installation,
+   external networking or host mounts.
+3. **Release or hold.** Roplu checks the container's exit, saves the result
+   and confirms removal. If evidence is missing, the slot stays reserved.
+   After an interruption, run `roplu_demo pending`, restore access to the
+   same engine and run `roplu_demo reconcile ID` with the reported attempt ID.
+   Reconciliation never replays tests. For an abandoned reservation, use
+   `roplu_demo withdraw ID` after [reviewing the evidence](docs/operations.md#withdraw-an-unstarted-attempt).
+   Missing proof can still block release. There is no force-release command.
+
+See the [architecture decision](docs/architecture.md) and
+[operations guide](docs/operations.md) for recovery and maintenance.
+The operator sends heartbeats and initiates recovery manually.
+
+## Inspect a run
+
+Use `roplu_demo attempts` and `roplu_demo events` for history. On a trusted
+host, run `roplu_demo serve --port 0` and open the printed loopback URL.
+The read-only dashboard polls the local API for capacity, holds, attempts
+and artifacts. Stop it with **Ctrl+C**.
+
+**Trust boundary.** Use one trusted operator and reviewed workloads only.
+Protect Docker access and the private state directory. Any process that can
+reach the unauthenticated listener can read the records and artifacts.
+Keep the server off shared hosts, proxies and tunnels. See [Security](SECURITY.md).
+
+## Workers and integrations
+
+- [Pair a trusted host](docs/peers.md) over SSH. Recover the same task after
+  a dropped reply, check the receipt and revoke the pairing when finished.
+- [Inspect 33 platform entries](docs/collect-inventory.md). An exported
+  project or cloud resource does not add an execution slot.
+- [Schedule a reviewed check](docs/integrations.md), verify a batch result
+  or serve a minimal receipt through a read-only edge adapter.
+
+- [Review a local worker inventory](docs/fleet.md) with a digest-bound plan.
+  Choose a [Terraform or OpenTofu template](deployment/terraform/README.md)
+  for machines you own or inspect [private VM examples for AWS, GCP, Azure and OCI](deployment/cloud/README.md).
+  The [provider matrix](docs/provider-matrix.md) separates existing hosts,
+  jobs, services and edge deployments.
+- [Connect Yople, Org Kit, Bernstein, Roplu and Role Pack](docs/ecosystem.md)
+  to carry one reviewed test from the workflow to its report.
+
+- [Python extensions](docs/extensions.md) implement Backend v1 or Exporter v1.
+  Each worker uses its own local Docker Engine.
+- [Bernstein](docs/bernstein.md) handles task orchestration and governance.
+  Roplu's offline adapter prepares reports and compares receipts. The
+  offline checks used Bernstein 3.20.0 and 4.0.0 with synthetic tasks. The separate
+  [recovery drill helper](tools/guest_drill.py) writes to an isolated
+  Bernstein board. The operator runs the provider commands.
+- Yople covers workflows, roles, procedures and knowledge. Hireex and
+  Patefona are independent applications. None is required to run Roplu.
+
+## Contributing and license
+
+Run `make check` from the checkout root before submitting a change. Include a
+test or reproducible example. See [Contributing](CONTRIBUTING.md) and the
+[changelog](CHANGELOG.md).
+
+For a source ZIP, wheel, source distribution and component manifest, see
+[building and verifying local artifacts](docs/distribution.md).
+The software uses the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE)
+and [source credits](ATTRIBUTION.md) for third-party terms and the separate
+scope of the Roplu name and artwork.

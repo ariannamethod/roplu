@@ -1,0 +1,1060 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Roplu local read API",
+    "version": "0.2.0",
+    "description": "IPv4 loopback only. Any local process with access to the listening port can read these endpoints. No application authentication."
+  },
+  "paths": {
+    "/api/v1/status": {
+      "get": {
+        "operationId": "getStatus",
+        "summary": "Read inventory, the latest 100 attempts and all older active attempts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read inventory, the latest 100 attempts and all older active attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/attempts/{id}": {
+      "get": {
+        "operationId": "getAttempt",
+        "summary": "Read execution evidence and release status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read execution evidence and release status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    },
+    "/api/v1/artifacts/{id}": {
+      "get": {
+        "operationId": "getArtifact",
+        "summary": "Download verified artifact bytes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Download verified artifact bytes",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "operationId": "getEvents",
+        "summary": "Read up to 100 lifecycle events in ascending sequence order",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "description": "Exclusive sequence cursor",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "maximum": 9223372036854775807
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read up to 100 lifecycle events in ascending sequence order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Check database readability",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Check database readability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "getMetrics",
+        "summary": "Read Prometheus gauges",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read Prometheus gauges",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "getOpenAPI",
+        "summary": "Read the API contract",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read the API contract",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "status",
+          "version"
+        ],
+        "properties": {
+          "status": {
+            "const": "ok"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "Attempt": {
+        "type": "object",
+        "required": [
+          "id",
+          "worker_id",
+          "task_id",
+          "resource_id",
+          "phase",
+          "outcome",
+          "reason",
+          "created_at",
+          "updated_at",
+          "input_revision",
+          "image",
+          "limits",
+          "artifact_digest"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "worker_id": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": "string"
+          },
+          "phase": {
+            "enum": [
+              "RESERVED",
+              "STARTING",
+              "RUNNING",
+              "VERIFYING",
+              "HOLD",
+              "RELEASED"
+            ]
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "input_revision": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "limits": {
+            "type": "object",
+            "required": [
+              "cpus",
+              "memory_mb",
+              "pids",
+              "timeout_s"
+            ],
+            "properties": {
+              "cpus": {
+                "type": "number"
+              },
+              "memory_mb": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pids": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "timeout_s": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "artifact_digest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Event": {
+        "type": "object",
+        "required": [
+          "seq",
+          "kind",
+          "at",
+          "detail"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "detail": {
+            "type": "object"
+          }
+        }
+      },
+      "EventPage": {
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "attempt_id",
+                "seq",
+                "kind",
+                "at",
+                "detail"
+              ],
+              "properties": {
+                "attempt_id": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{32}$"
+                },
+                "seq": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "detail": {
+                  "type": "object"
+                }
+              }
+            },
+            "maxItems": 100
+          }
+        }
+      },
+      "ArtifactMetadata": {
+        "type": "object",
+        "required": [
+          "digest",
+          "size",
+          "verified"
+        ],
+        "properties": {
+          "digest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Record": {
+        "type": "object",
+        "required": [
+          "schema",
+          "attempt",
+          "events",
+          "artifact",
+          "release",
+          "record_digest"
+        ],
+        "properties": {
+          "schema": {
+            "const": "roplu.execution.v1"
+          },
+          "attempt": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Attempt"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "node_id"
+                ],
+                "properties": {
+                  "node_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            }
+          },
+          "artifact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArtifactMetadata"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "release": {
+            "type": "object",
+            "required": [
+              "released",
+              "reason"
+            ],
+            "properties": {
+              "released": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          },
+          "record_digest": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "required": [
+          "schema",
+          "version",
+          "generated_at",
+          "ttl_s",
+          "backend",
+          "drain",
+          "nodes",
+          "workers",
+          "resources",
+          "capacity",
+          "counts",
+          "attempts",
+          "peers",
+          "dispatches",
+          "platforms",
+          "pending",
+          "last_event_seq"
+        ],
+        "properties": {
+          "schema": {
+            "const": "roplu.v1"
+          },
+          "version": {
+            "type": "string"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ttl_s": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "backend": {
+            "type": "object",
+            "required": [
+              "name",
+              "image",
+              "profile"
+            ],
+            "properties": {
+              "name": {
+                "const": "docker"
+              },
+              "image": {
+                "type": "string"
+              },
+              "profile": {
+                "const": "node-test"
+              }
+            }
+          },
+          "drain": {
+            "type": "boolean"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "created_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "workers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "node_id",
+                "health",
+                "effective_health",
+                "heartbeat_at",
+                "draining",
+                "active_cpus",
+                "active_memory_mb",
+                "capabilities"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "node_id": {
+                  "type": "string"
+                },
+                "health": {
+                  "type": "string"
+                },
+                "effective_health": {
+                  "type": "string"
+                },
+                "heartbeat_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "draining": {
+                  "enum": [
+                    0,
+                    1
+                  ]
+                },
+                "active_cpus": {
+                  "type": "number"
+                },
+                "active_memory_mb": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "capabilities": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "worker_id",
+                "state",
+                "attempt_id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "worker_id": {
+                  "type": "string"
+                },
+                "state": {
+                  "enum": [
+                    "FREE",
+                    "LEASED",
+                    "HOLD"
+                  ]
+                },
+                "attempt_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "capacity": {
+            "type": "object",
+            "required": [
+              "total",
+              "free",
+              "leased",
+              "held"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "free": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "leased": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "held": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "counts": {
+            "type": "object",
+            "required": [
+              "nodes",
+              "workers",
+              "resources",
+              "attempts",
+              "eligible",
+              "active"
+            ],
+            "properties": {
+              "nodes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "workers": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resources": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "attempts": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "eligible": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Free slots passing recorded worker, profile and drain checks. Docker availability and task identity are checked at admission."
+              },
+              "active": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attempt"
+            }
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "platform",
+                "health",
+                "last_seen",
+                "attempts",
+                "pending",
+                "eligible"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "platform": {
+                  "type": "string"
+                },
+                "health": {
+                  "type": "string"
+                },
+                "last_seen": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "pending": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eligible": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "dispatches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "peer",
+                "task",
+                "revision",
+                "phase",
+                "outcome",
+                "created_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "peer": {
+                  "type": "string"
+                },
+                "task": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "string"
+                },
+                "phase": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "kind",
+                "status",
+                "observed_at",
+                "source",
+                "reason",
+                "resources",
+                "eligible",
+                "quota_free"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "observed",
+                    "verified",
+                    "unavailable",
+                    "unconnected",
+                    "stale"
+                  ]
+                },
+                "observed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "source": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "resources": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "eligible": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "quota_free": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "attempt_id",
+                "resource_id",
+                "phase",
+                "action",
+                "reason"
+              ],
+              "properties": {
+                "attempt_id": {
+                  "type": "string"
+                },
+                "resource_id": {
+                  "type": "string"
+                },
+                "phase": {
+                  "type": "string"
+                },
+                "action": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "last_event_seq": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "Invalid request or event cursor",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Host or origin rejected",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Attempt or artifact missing",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error405": {
+        "description": "Method unsupported",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "Artifact verification failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "Data unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,150 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '26.10.0'
+          package-manager-cache: false
+      - name: Install uv for Python 3.12
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/ci"
+          "$RUNNER_TEMP/ci/bin/python" -m pip install uv==0.11.3
+          echo "$RUNNER_TEMP/ci/bin" >> "$GITHUB_PATH"
+      - name: Lint, type-check, test and build distributions
+        run: make check
+      - name: Exercise local provider runtimes without connecting cloud accounts
+        env:
+          ROPLU_TEST_WORKER_RUNTIME: '1'
+        run: |
+          npm ci --prefix deployment/provider-edge --ignore-scripts --no-audit --no-fund
+          npm --prefix deployment/provider-edge run check
+          PYTHONPATH=src:. .checks/bin/python -m pytest -q tests/test_provider*.py
+          rm -rf deployment/provider-edge/node_modules
+      - name: Exercise the read-only edge adapter and offline schedule
+        run: |
+          node --test deployment/integrations/worker.test.mjs
+          uv venv --python 3.12 "$RUNNER_TEMP/schedule"
+          uv pip install --python "$RUNNER_TEMP/schedule/bin/python" "prefect==3.4.9" "fastapi==0.115.14"
+          "$RUNNER_TEMP/schedule/bin/python" -I -B deployment/integrations/check_offline.py
+      - name: Exercise the offline installer and local read API
+        run: python3 tools/check_install.py
+      - name: Assemble and verify local archives
+        run: |
+          output=$(mktemp -d "$RUNNER_TEMP/roplu.XXXXXXXX")
+          python3 tools/package.py "$output"
+          python3 tools/verify_dist.py "$output"
+      - name: Reproduce the offline installer and verify its nested payload
+        run: |
+          set -eu
+          scratch=$(mktemp -d "$RUNNER_TEMP/kit.XXXXXXXX")
+          for copy in first second; do
+            python3 -I -B tools/build_kit.py dist/roplu-0.2.0-py3-none-any.whl "$scratch/$copy"
+            (cd "$scratch/$copy" && sha256sum -c SHA256SUMS)
+          done
+          cmp "$scratch/first/SHA256SUMS" "$scratch/second/SHA256SUMS"
+          cd "$scratch/first"
+          unzip -q roplu-0.2.0-kit.zip
+          cd roplu-0.2.0-kit
+          ./roplu-kit verify
+          ./roplu-kit --root "$scratch/preview" install
+          ./roplu-kit --root "$scratch/preview" status
+          ./roplu-kit --root "$scratch/preview" backup
+          ./roplu-kit --root "$scratch/preview" uninstall
+          test -s "$scratch/preview/state/state.sqlite3"
+          test ! -e "$scratch/preview/app"
+      - name: Check the pinned Linux worker and exercise live Docker
+        env:
+          ROPLU_DOCKER: '1'
+        run: |
+          set -eu
+          image=$(PYTHONPATH=src python3 -c 'from roplu.state.config import IMAGE; print(IMAGE)')
+          docker pull --platform linux/amd64 "$image"
+          docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}' | grep -x linux/amd64
+          make test
+
+  console:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Rebuild console assets and check the pinned SDK output
+        working-directory: console-ui
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+      - name: Check paired recovery and inventory in three browsers
+        run: |
+          set -eu
+          python3.12 -m venv "$RUNNER_TEMP/browser"
+          py="$RUNNER_TEMP/browser/bin/python"
+          "$py" -m pip install playwright==1.62.0
+          "$py" -m playwright install --with-deps firefox webkit
+          PYTHONPATH=src:tests "$py" -B console-ui/accessibility.py
+          for browser in chrome webkit firefox; do
+            PYTHONPATH=src:tests ROPLU_CONSOLE_BROWSER="$browser" "$py" -B tests/test_console_browser.py -v
+            PYTHONPATH=src:tests ROPLU_CONSOLE_BROWSER="$browser" "$py" -B tests/test_console_controls.py -v
+            PYTHONPATH=src:tests ROPLU_CONSOLE_BROWSER="$browser" "$py" -B tests/test_console_polling.py -v
+          done
+
+  inventory:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Verify Linux AMD64 Terraform and OpenTofu
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -sm)" = "Linux x86_64"
+          work=$(mktemp -d "$RUNNER_TEMP/inventory.XXXXXXXX")
+          mkdir -p "$work/bin"
+          # SHA-256 pins come from each release's published *_SHA256SUMS file.
+          fetch_verified() {
+            local url=$1 digest=$2 target=$3
+            curl -q --fail --silent --show-error --location --retry 3 --max-time 180 \
+              --proto '=https' --proto-redir '=https' --output "$target" "$url"
+            printf '%s  %s\n' "$digest" "$target" | sha256sum --check --strict
+          }
+          fetch_verified https://releases.hashicorp.com/terraform/1.14.8/terraform_1.14.8_linux_amd64.zip \
+            56a5d12f47cbc1c6bedb8f5426ae7d5df984d1929572c24b56f4c82e9f9bf709 "$work/terraform.zip"
+          fetch_verified https://github.com/opentofu/opentofu/releases/download/v1.12.6/tofu_1.12.6_linux_amd64.zip \
+            5dc43da4f750f33873dc25e94587128709e819e544b7be9016b255316153c3a8 "$work/tofu.zip"
+          local_provider="$work/mirror/registry.terraform.io/hashicorp/local"
+          mkdir -p "$local_provider"
+          fetch_verified https://releases.hashicorp.com/terraform-provider-local/2.6.1/terraform-provider-local_2.6.1_linux_amd64.zip \
+            2df2a3ebe9830d4759c59b51702e209fe053f47453cb4688f43c063bac8746b7 "$local_provider/terraform-provider-local_2.6.1_linux_amd64.zip"
+          unzip -q "$work/terraform.zip" terraform -d "$work/bin"
+          unzip -q "$work/tofu.zip" tofu -d "$work/bin"
+          echo "INVENTORY_DIR=$work" >> "$GITHUB_ENV"
+      - name: Recover lost Terraform create and delete replies on a local file
+        run: |
+          PATH="$INVENTORY_DIR/bin:/usr/bin:/bin" ROPLU_TF_LOCAL_MIRROR="$INVENTORY_DIR/mirror" PYTHONPATH=src:tests \
+            python3.12 -B -m unittest test_provider_hosts.HostTests.test_real_terraform_lost_create_and_destroy_replies
+      - name: Check offline fleet plans with Terraform and OpenTofu
+        run: |
+          PATH="$INVENTORY_DIR/bin:/usr/bin:/bin" python3.12 -I -B deployment/terraform/tests/check.py
+      - name: Validate four cloud recipes and run their mocked plans
+        run: |
+          PATH="$INVENTORY_DIR/bin:/usr/bin:/bin" python3.12 -I -B deployment/cloud/tests/check.py --download
