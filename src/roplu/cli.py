@@ -160,9 +160,15 @@ def _execute(args: argparse.Namespace, db: Database, cfg: Config) -> dict[str, A
         action = recovery.cancel if args.command == "cancel" else recovery.reconcile
         return action(db, _docker(), args.id)
     if args.command == "demo":
-        registry.register(db, "local", "worker-1", "slot-1")
-        registry.heartbeat(db, "worker-1")
-        return runner.submit(db, _docker(), cfg, "demo", "slot-1", workload.demo())
+        return runner.submit(
+            db,
+            _docker(),
+            cfg,
+            "demo",
+            "slot-1",
+            workload.demo(),
+            register_worker=("local", "worker-1"),
+        )
     try:
         payload = workload.snapshot(args.directory)
     except OSError:

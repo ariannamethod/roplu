@@ -177,8 +177,13 @@ def submit(
     payload: bytes,
     *,
     operation_id: str | None = None,
+    register_worker: tuple[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Admit one immutable input. A failed launch is never retried."""
+    """Admit one immutable input. A failed launch is never retried.
+
+    Pass (node_id, worker_id) to register the slot during admission after
+    preflight. Existing workers retain their health and heartbeat.
+    """
     preflight = getattr(backend, "preflight", None)
     if preflight is not None:
         preflight()
@@ -192,6 +197,7 @@ def submit(
         cfg.limits(),
         daemon_id,
         ttl_s=cfg.heartbeat_ttl_s,
+        register_worker=register_worker,
         **({"operation_id": operation_id} if operation_id is not None else {}),
     )
     return _run_reserved(db, backend, cfg, key, daemon_id, payload)
