@@ -2,6 +2,10 @@
 
 **Roplu recovery drill · CPU replay · 18 December 2026**
 
+[**Follow-up on 19 December — three checkpoints and nine weight formats**](sweep/README.md)
+
+The follow-up includes the parent Qwen3.5-0.8B model. It checks every input token and stores OneJev's identical input and output weights once. Both pure Q4_0 and IQ4_NL produced 436 MB files with all 12 correct choices. The two-model results below preserve the original conversion.
+
 Switch the valid and corrupted copies of a SQLite database. Does the first tool choice switch too?
 
 With the original Roplu wording, **Qwen2.5-0.5B-Instruct picked A twice. OneJev-0.8B followed the valid copy in both orders.** That result held in all three formats below. The pinned Roplu guest completed both actual restores with Qwen. Its checksum check rejected the damaged selection and left only the verified copy available.

@@ -54,10 +54,17 @@ def pretty(data):
     )
 
 
-def measure(stem):
+def measure(stem, *, cli=None, directory=Path("results")):
     model = WORK / (stem + ".gguf")
     key, mode = stem.split("-")
-    source = "onejev" if key == "onejev_text" else "qwen"
+    source = {
+        "onejev_text": "onejev",
+        "tied": "onejev",
+        "qwen": "qwen",
+        "qwen35": "qwen35",
+    }[key]
+    if cli is None:
+        cli = mode != "bf16"
     tokenizer = Tokenizer.from_file(source + "/tokenizer.json")
     labels = [tokenizer.encode(k, add_special_tokens=False).ids for k in "AB"]
     rows = list(cases())
@@ -110,13 +117,14 @@ def measure(stem):
             choice=choice,
             p_a=1 / (1 + math.exp(y - x)),
         )
-        if mode != "bf16":
+        if cli:
             item["generated"], item["stdout"] = generation(model, obs, tools, sha)
         data["rows"].append(item)
         print(name, choice, item.get("generated", "-"), flush=True)
-    dest = Path("results") / (stem + ".json")
+    dest = directory / (stem + ".json")
     dest.parent.mkdir(exist_ok=True)
     dest.write_text(pretty(data))
+    return data
 
 
 if __name__ == "__main__":

@@ -1,0 +1,65 @@
+{
+  "sha256": "0617acc48c62f0c987af1e488bacd6ee8096e3870b7d76c15a52e1ee594d8875",
+  "rows": [
+    {
+      "id": "original_A",
+      "generated": "A",
+      "stdout": "A\n\n"
+    },
+    {
+      "id": "reordered_A",
+      "generated": "A",
+      "stdout": "A\n\n"
+    },
+    {
+      "id": "state_first_A",
+      "generated": "A",
+      "stdout": "A\n\n"
+    },
+    {
+      "id": "newlines_A",
+      "generated": "A",
+      "stdout": "A\n\n"
+    },
+    {
+      "id": "integrity_A",
+      "generated": "A",
+      "stdout": "A\n\n"
+    },
+    {
+      "id": "audit_A",
+      "generated": "A",
+      "stdout": "A\n\n"
+    },
+    {
+      "id": "original_B",
+      "generated": "B",
+      "stdout": "B\n\n"
+    },
+    {
+      "id": "reordered_B",
+      "generated": "B",
+      "stdout": "B\n\n"
+    },
+    {
+      "id": "state_first_B",
+      "generated": "B",
+      "stdout": "B\n\n"
+    },
+    {
+      "id": "newlines_B",
+      "generated": "B",
+      "stdout": "B\n\n"
+    },
+    {
+      "id": "integrity_B",
+      "generated": "B",
+      "stdout": "B\n\n"
+    },
+    {
+      "id": "audit_B",
+      "generated": "B",
+      "stdout": "B\n\n"
+    }
+  ]
+}

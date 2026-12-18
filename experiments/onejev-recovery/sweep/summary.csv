@@ -1,0 +1,28 @@
+format,checkpoint,gguf_bytes,correct,restore_correct,complete_pairs,flips_vs_bf16,picked_a,weakest_case,min_signed_margin,misses
+bf16,qwen,994156224,8,5,2,0,10,original_B,-4.9029331,original_B state_first_B newlines_B audit_B
+bf16,qwen35,1516744096,7,5,1,0,11,audit_B,-1.2810325,original_B state_first_B newlines_B integrity_B audit_B
+bf16,tied,1516736256,12,8,6,0,6,state_first_A,0.0292473,
+q8_0,qwen,531067584,8,5,2,0,10,original_B,-5.3601799,original_B state_first_B newlines_B audit_B
+q8_0,qwen35,811842976,7,5,1,0,11,audit_B,-1.3784351,original_B state_first_B newlines_B integrity_B audit_B
+q8_0,tied,811835136,12,8,6,0,6,state_first_A,0.0885057,
+q6_k,qwen,505735872,8,5,2,0,10,original_B,-4.8541431,original_B state_first_B newlines_B audit_B
+q6_k,qwen35,629743520,6,4,0,1,12,audit_B,-1.9019928,original_B reordered_B state_first_B newlines_B integrity_B audit_B
+q6_k,tied,629735680,12,8,6,0,6,audit_A,0.0037709,
+q5_0,qwen,345832128,7,4,1,1,11,original_B,-4.5849057,original_B reordered_B state_first_B newlines_B audit_B
+q5_0,qwen35,529882528,6,4,0,1,12,audit_B,-1.7439366,original_B reordered_B state_first_B newlines_B integrity_B audit_B
+q5_0,tied,529874688,10,7,4,2,4,audit_A,-0.1221018,state_first_A audit_A
+q4_k_m,qwen,397807296,7,4,1,1,11,original_B,-4.7570248,original_B reordered_B state_first_B newlines_B audit_B
+q4_k_m,qwen35,527502752,7,5,1,0,11,audit_B,-1.30332,original_B state_first_B newlines_B integrity_B audit_B
+q4_k_m,tied,527494912,11,8,5,1,5,audit_A,-0.2774286,audit_A
+q4_0,qwen,284086976,7,4,1,1,9,original_B,-3.2224007,reordered_A original_B state_first_B newlines_B audit_B
+q4_0,qwen35,435895712,8,6,2,1,10,audit_B,-2.0270881,state_first_B newlines_B integrity_B audit_B
+q4_0,tied,435887872,12,8,6,0,6,audit_B,0.1987314,
+iq4_nl,qwen,284086976,7,4,1,1,11,state_first_B,-6.3593235,original_B reordered_B state_first_B newlines_B audit_B
+iq4_nl,qwen35,435895712,6,4,0,1,12,audit_B,-1.9575767,original_B reordered_B state_first_B newlines_B integrity_B audit_B
+iq4_nl,tied,435887872,12,8,6,0,6,state_first_A,0.2387037,
+q3_k_m,qwen,355465920,6,4,0,2,12,state_first_B,-4.3545094,original_B reordered_B state_first_B newlines_B integrity_B audit_B
+q3_k_m,qwen35,464780192,5,4,0,8,3,newlines_B,-0.3801918,original_A reordered_A state_first_A integrity_A audit_A newlines_B audit_B
+q3_k_m,tied,464772352,9,6,3,3,3,original_A,-0.2723818,original_A state_first_A audit_A
+q2_k,qwen,338606784,6,4,0,2,12,newlines_B,-3.2146682,original_B reordered_B state_first_B newlines_B integrity_B audit_B
+q2_k,qwen35,395784608,6,4,0,1,12,original_B,-3.6514082,original_B reordered_B state_first_B newlines_B integrity_B audit_B
+q2_k,tied,395776768,6,4,0,6,0,integrity_A,-0.8424301,original_A reordered_A state_first_A newlines_A integrity_A audit_A
