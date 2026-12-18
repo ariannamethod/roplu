@@ -329,9 +329,11 @@ def _run(args: argparse.Namespace) -> int:
     if args.command == "fleet" and not (cfg.home / "state.sqlite3").is_file():
         raise fleet.FleetConflict("Initialize this home with roplu status first.")
     try:
-        existing_only = args.command in ("fleet", "bernstein-report", "junit-report") or (
-            args.command == "advice" and args.summary
-        )
+        existing_only = args.command in (
+            "fleet",
+            "bernstein-report",
+            "junit-report",
+        ) or (args.command == "advice" and args.summary)
         db = Database(cfg.home, initialize=not existing_only)
     except ValueError:
         raise RuntimeError("unsupported database") from None
