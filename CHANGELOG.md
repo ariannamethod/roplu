@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 · Snapshot restore
+
+- If snapshot publication fails, `roplu-admin restore` tries to remove the empty directory it created. Retry manually at the same path only if it is absent. If anything remains, inspect it first. [#15](https://github.com/sipyourdrink-ltd/roplu/pull/15)
+
 ## 0.3.0 · Local operator workflows
 
 - Choose the first eligible local slot from an explicit ordered list with `run-any`. Selection and reservation share one transaction. Once a slot is reserved, an uncertain dispatch keeps its original attempt; the command does not try the next slot.

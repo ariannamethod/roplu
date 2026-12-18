@@ -20,13 +20,13 @@ cannot inspect your machines or start a job.
 
 ## Install from PyPI
 
-The published controller is available as [`roplu` on PyPI](https://pypi.org/project/roplu/0.3.0/).
+The published controller is available as [`roplu` on PyPI](https://pypi.org/project/roplu/0.3.1/).
 Use Python 3.12 or newer on macOS or Linux. From a new directory, create an
 isolated environment and install the released version:
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install "roplu==0.3.0"
+.venv/bin/python -m pip install "roplu==0.3.1"
 .venv/bin/roplu version
 ```
 
@@ -35,9 +35,9 @@ Running the local worker also requires Docker and the
 [pinned image](docs/install.md#run-the-included-test). Provider provisioning
 helpers require the [full reviewed source checkout](docs/providers.md).
 
-Use the [0.3.0 documentation](https://github.com/sipyourdrink-ltd/roplu/tree/v0.3.0/docs)
+Use the [0.3.1 documentation](https://github.com/sipyourdrink-ltd/roplu/tree/v0.3.1/docs)
 for this package. For offline installation, download the verified
-[kit from GitHub Releases](https://github.com/sipyourdrink-ltd/roplu/releases/tag/v0.3.0).
+[kit from GitHub Releases](https://github.com/sipyourdrink-ltd/roplu/releases/tag/v0.3.1).
 The [Quick start](#quick-start) below builds the current source checkout.
 
 ## Plan, run and verify
