@@ -7,7 +7,7 @@ from registration through container removal, then inspect its saved result.
 ## Install a fresh controller
 
 Start in the root of a trusted checkout on local disk. Use one POSIX shell
-throughout. You need Python 3.12+ with SQLite, venv and ensurepip, uv 0.11.3,
+throughout. You need Python 3.12+ with SQLite, venv and ensurepip, uv 0.14.0,
 and a local Docker Engine accessible through the Docker CLI over a Unix socket.
 Cache the [pinned Node image](install.md#run-the-included-test) first.
 The following [offline install](install.md#build-and-install-offline) uses

@@ -98,7 +98,7 @@ download the verified files from GitHub and check the digest. The commands
 below build and install the version in your checkout.
 
 Use one trusted POSIX shell in the checkout root on local disk. Install
-Python 3.12+ as `python3` with SQLite, uv 0.11.3 and the Docker CLI. Select a local
+Python 3.12+ as `python3` with SQLite, uv 0.14.0 and the Docker CLI. Select a local
 Docker Engine over a Unix socket and [cache the pinned Node image](docs/install.md#run-the-included-test).
 Roplu never pulls images automatically.
 

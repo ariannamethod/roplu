@@ -29,7 +29,7 @@ jobs:
       - name: Install uv for Python 3.12
         run: |
           python3.12 -m venv "$RUNNER_TEMP/ci"
-          "$RUNNER_TEMP/ci/bin/python" -m pip install uv==0.11.3
+          "$RUNNER_TEMP/ci/bin/python" -m pip install uv==0.14.0
           echo "$RUNNER_TEMP/ci/bin" >> "$GITHUB_PATH"
       - name: Lint, type-check, test and build distributions
         run: make check

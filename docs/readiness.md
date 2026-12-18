@@ -18,7 +18,7 @@ exists with limited validation. **PLANNED** means the work remains unimplemented
 scope boundary. This matrix grants no publication or production approval.
 
 - **Host** means macOS ARM64, Darwin 27.2.0, Python 3.12.8, local SQLite
-  and uv 0.11.3 for builds. Tests use temporary state. A simulated engine
+  and uv 0.14.0 for builds. Tests use temporary state. A simulated engine
   supplies observations without running a container.
 - **Docker** adds Docker Desktop 29.10.1 with a Linux ARM64 engine and the
   cached, digest-pinned Node 22.24.0 image. **Browser** adds Chrome 159 on

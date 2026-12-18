@@ -10,7 +10,7 @@ profile edits or Docker socket mounts are needed.
 
 ## Build and install offline
 
-From a trusted checkout with uv 0.11.3 already installed and the build
+From a trusted checkout with uv 0.14.0 already installed and the build
 backend cached (or omit `--offline` on the first uv build), run the following
 in one shell. The checkout must be on a local filesystem. Choose a new
 directory for this walkthrough.

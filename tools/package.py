@@ -1,6 +1,7 @@
 """Build and verify reproducible local development artifacts from a clean Git HEAD."""
 
 import argparse
+import gzip
 import hashlib
 import io
 import os
@@ -72,6 +73,32 @@ def _extract(commit: str, source: Path) -> None:
         archive.extractall(source, filter="data")
 
 
+def _check_sdist(path: Path) -> None:
+    """Check physical headers, including extensions hidden by TarFile iteration."""
+    block = tarfile.BLOCKSIZE
+    with gzip.open(path, "rb") as stream:
+        header = stream.read(block)
+        if not header.strip(b"\0"):
+            raise ValueError("Empty source distribution")
+        while header != bytes(block):
+            member = tarfile.TarInfo.frombuf(header, "utf-8", "strict")
+            # Short paths need no extension. Both kinds use POSIX magic.
+            if header[257:265] != tarfile.POSIX_MAGIC or member.type not in (
+                tarfile.REGTYPE,
+                tarfile.DIRTYPE,
+                tarfile.XHDTYPE,
+                tarfile.XGLTYPE,
+            ):
+                raise ValueError("Expected pax headers in the source distribution")
+            if member.size < 0:
+                raise ValueError("Negative source archive member size")
+            padded_size = (member.size + block - 1) // block * block
+            stream.seek(padded_size, os.SEEK_CUR)
+            header = stream.read(block)
+        if stream.read(block) != bytes(block) or stream.read().strip(b"\0"):
+            raise ValueError("Invalid source distribution trailer")
+
+
 def _build(work: Path, commit: str, epoch: str) -> Path:
     source = work / "source"
     dist = work / "dist"
@@ -120,6 +147,7 @@ def _build(work: Path, commit: str, epoch: str) -> Path:
     files = sorted(dist.iterdir())
     if len(files) != 4 or any(f.is_symlink() or not f.is_file() for f in files):
         raise ValueError("Expected exactly four regular development artifacts")
+    _check_sdist(dist / f"{stem}.tar.gz")
     with (dist / "SHA256SUMS").open("x", encoding="utf-8") as manifest:
         for file in files:
             digest = hashlib.sha256(file.read_bytes()).hexdigest()

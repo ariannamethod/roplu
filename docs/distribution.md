@@ -1,7 +1,7 @@
 # Verify a local distribution
 
 Work from a clean, trusted Git checkout. Use Python 3.12+, Git and uv
-0.11.3. Build on a local filesystem and choose an empty absolute output
+0.14.0. Build on a local filesystem and choose an empty absolute output
 directory outside the checkout. For example, from the checkout root run
 
 ```sh
@@ -13,6 +13,10 @@ python3 tools/package.py "$out"
 python3 tools/verify_dist.py "$out"
 printf 'Development artifacts in %s\n' "$out"
 ```
+
+Each build checks the source archive for [pax headers](https://docs.pypi.org/archives/#source-distributions-must-be-in-pax-format)
+before writing the checksums. Use the pinned uv version for offline builds.
+The publisher copies the verified wheel and source archive without rebuilding them.
 
 The verifier prints the SHA-256 of the manifest. Compare this digest with
 a trusted copy stored separately. To check repeatability, keep the first

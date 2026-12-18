@@ -40,8 +40,8 @@ request these files.
 
 | Purpose | Tool or environment | Where to check |
 | --- | --- | --- |
-| Build backend | `uv_build==0.11.3` | `pyproject.toml` |
-| CI build and tool runner | `uv==0.11.3`, Python 3.12, Make on `ubuntu-24.04` | `.github/workflows/ci.yml` |
+| Build backend | `uv_build==0.14.0` | `pyproject.toml` |
+| CI build and tool runner | `uv==0.14.0`, Python 3.12, Make on `ubuntu-24.04` | `.github/workflows/ci.yml` |
 | Checkout in CI | `actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd` | `.github/workflows/ci.yml` |
 | Lint and format | `ruff==0.15.8` | `requirements-dev.txt` |
 | Type checking | `mypy==2.3.1` | `requirements-dev.txt` |
