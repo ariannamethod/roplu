@@ -209,7 +209,8 @@ jobs:
         run: |
           set -euo pipefail
           cd verified-pypi
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 15 \
+          curl --fail --silent --show-error --retry 18 --retry-delay 10 --retry-max-time 240 \
+            --retry-all-errors --max-time 15 \
             "https://pypi.org/pypi/roplu/$VERSION/json" |
             jq -er --arg version "$VERSION" '
               select(.info.name == "roplu" and .info.version == $version)
