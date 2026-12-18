@@ -100,16 +100,21 @@ jobs:
             sed 's/^/    /' verified-pypi/SHA256SUMS
           } >> "$GITHUB_STEP_SUMMARY"
       - &protection
-        name: Require the protected main-only PyPI environment and a separate named reviewer
+        name: Require the protected main-only PyPI environment and named owner approval
         id: protection
         if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_OWNER: chernistry
+          RELEASE_OWNER_ID: "73943355"
           DISPATCH_ACTOR: ${{ github.actor }}
+          DISPATCH_ACTOR_ID: ${{ github.actor_id }}
           TRIGGER_ACTOR: ${{ github.triggering_actor }}
         run: |
           set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" = 1
+          [[ "$DISPATCH_ACTOR" == "$RELEASE_OWNER" && "$DISPATCH_ACTOR_ID" == "$RELEASE_OWNER_ID" ]]
+          [[ "$TRIGGER_ACTOR" == "$RELEASE_OWNER" ]]
           api="/repos/$GITHUB_REPOSITORY/environments/pypi"
           environment=$(gh api "$api")
           branches=$(gh api --paginate "$api/deployment-branch-policies?per_page=100" |
@@ -120,14 +125,15 @@ jobs:
             and .deployment_branch_policy.custom_branch_policies == true
             and ($branches | map({name, type}) == [{"name":"main","type":"branch"}])
           ' <<< "$environment" >/dev/null
-          reviewers=$(jq -ce --arg dispatcher "$DISPATCH_ACTOR" --arg trigger "$TRIGGER_ACTOR" '
-            [.protection_rules[] | select(.type == "required_reviewers" and .prevent_self_review == true)
+          reviewers=$(jq -ce --arg owner "$RELEASE_OWNER" --argjson owner_id "$RELEASE_OWNER_ID" '
+            [.protection_rules[] | select(.type == "required_reviewers" and .prevent_self_review == false)
               | .reviewers[] | select(.type == "User")
-              | .reviewer | select(.login != $dispatcher and .login != $trigger) | .id]
-            | sort | unique | select(length > 0)
+              | .reviewer | select(.type == "User" and .login == $owner and .id == $owner_id) | .id]
+            | sort | unique | select(. == [$owner_id])
           ' <<< "$environment")
           policy_sha=$(jq -cS --argjson branches "$branches" --argjson reviewers "$reviewers" '
-            {id, name, can_admins_bypass, deployment_branch_policy, branches:$branches, reviewers:$reviewers}
+            {id, name, can_admins_bypass, deployment_branch_policy, branches:$branches,
+              prevent_self_review:false, reviewers:$reviewers}
           ' <<< "$environment" | sha256sum | cut -d ' ' -f1)
           printf 'policy_sha=%s\nenvironment_id=%s\nreviewers=%s\n' \
             "$policy_sha" "$(jq -er .id <<< "$environment")" "$reviewers" >> "$GITHUB_OUTPUT"
