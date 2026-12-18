@@ -103,7 +103,7 @@ class DoctorTests(unittest.TestCase):
         for platform in ("linux/arm64", "linux/amd64"):
             with self.subTest(platform=platform):
                 self.run.reset_mock()
-                self.run.side_effect = [reply(), reply(), reply(platform)]
+                self.run.side_effect = [reply(), reply(), reply(platform), reply()]
                 report = self.invoke(code=0)
                 self.assertEqual(
                     {key: report[key] for key in ("backend", "image", "platform")},
@@ -112,7 +112,7 @@ class DoctorTests(unittest.TestCase):
                 self.assertEqual(
                     [row["status"] for row in report["checks"]], ["PASS"] * 4
                 )
-                self.assertEqual(self.run.call_count, 3)
+                self.assertEqual(self.run.call_count, 4)
 
     def test_missing_cli_does_not_probe_docker(self) -> None:
         self.which.return_value = None
@@ -150,7 +150,9 @@ class DoctorTests(unittest.TestCase):
     def test_context_precedence_is_preserved_and_later_probes_are_pinned(self) -> None:
         os.environ["DOCKER_CONTEXT"] = _SECRET
         os.environ["DOCKER_HOST"] = f"tcp://{_SECRET}@example.invalid"
-        observations = iter([reply(_SOCKET), reply(), reply(), reply("linux/arm64")])
+        observations = iter(
+            [reply(_SOCKET), reply(), reply(), reply("linux/arm64"), reply()]
+        )
         environments = []
 
         def observe(command, **kwargs):
@@ -159,7 +161,7 @@ class DoctorTests(unittest.TestCase):
 
         self.run.side_effect = observe
         self.invoke(code=0)
-        self.assertEqual(self.run.call_count, 4)
+        self.assertEqual(self.run.call_count, 5)
         self.assertEqual(environments[0]["DOCKER_CONTEXT"], _SECRET)
         for invocation, environment in zip(
             self.run.call_args_list[1:], environments[1:]
@@ -228,13 +230,14 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(self.run.call_count, 4)
 
     def test_unsupported_image_platform_has_no_raw_metadata(self) -> None:
-        self.run.side_effect = [reply(), reply(), reply("linux/" + _SECRET)]
+        self.run.side_effect = [reply(), reply(), reply("linux/" + _SECRET), reply()]
         self.failure("worker_image", "worker_image_platform_unsupported", "FAIL")
-        self.assertEqual(self.run.call_count, 3)
+        self.assertEqual(self.run.call_count, 4)
 
     def test_engine_change_cannot_report_a_ready_image(self) -> None:
         for observations in (
             [reply(), reply("another-daemon")],
+            [reply(), reply(), reply("linux/arm64"), reply("another-daemon")],
             [
                 reply(),
                 reply(),
@@ -248,6 +251,11 @@ class DoctorTests(unittest.TestCase):
                 self.run.side_effect = observations
                 self.failure("docker_engine", "docker_engine_changed", "FAIL")
                 self.assertEqual(self.run.call_count, len(observations))
+
+    def test_missing_identity_after_image_remains_unverified(self) -> None:
+        self.run.side_effect = [reply(), reply(), reply("linux/arm64"), reply("")]
+        self.failure("docker_engine", "docker_engine_identity_unverified")
+        self.assertEqual(self.run.call_count, 4)
 
     def test_unclassified_failure_does_not_invent_passes_or_expose_exception(
         self,

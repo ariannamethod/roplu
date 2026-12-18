@@ -61,13 +61,17 @@ class LocalEngine:
                 "docker_socket_unavailable", "Roplu requires a local Docker Unix socket"
             )
         self._cli.extend(["--host", host])
-        self.daemon_id = self._probe(
+        self.daemon_id = self._daemon_identity()
+
+    def _daemon_identity(self) -> str:
+        identity = self._probe(
             "docker_engine_unavailable", "info", "--format", "{{.ID}}"
         )
-        if not self.daemon_id or any(c.isspace() for c in self.daemon_id):
+        if not identity or any(c.isspace() for c in identity):
             raise PreflightError(
                 "docker_engine_identity_unverified", "no Docker daemon identity"
             )
+        return identity
 
     def _probe(self, code: str, *args: str) -> str:
         """Attach a safe stage identifier while retaining failure categories."""
@@ -81,10 +85,7 @@ class LocalEngine:
             raise PreflightError(code, "Docker observation unavailable") from None
 
     def verify(self) -> None:
-        if (
-            self._probe("docker_engine_unavailable", "info", "--format", "{{.ID}}")
-            != self.daemon_id
-        ):
+        if self._daemon_identity() != self.daemon_id:
             raise PreflightError(
                 "docker_engine_changed", "Docker daemon identity changed"
             )

@@ -60,8 +60,9 @@ class Docker(LocalEngine):
     def preflight(self) -> str:
         """Confirm the exact local image before occupying an execution slot."""
         self.verify()
+        reference = IMAGE
         try:
-            platform = self._image_metadata("{{.Os}}/{{.Architecture}}", IMAGE)
+            platform = self._image_metadata("{{.Os}}/{{.Architecture}}", reference)
         except RuntimeError:
             try:
                 local = self._image_metadata(
@@ -74,15 +75,15 @@ class Docker(LocalEngine):
                     "worker_image_unverified",
                     f"cache the worker image first: docker pull {IMAGE}",
                 ) from None
-            self.verify()
-            self._reference = AMD64_CONFIG
-            return "linux/amd64"
-        self._reference = IMAGE
+            platform = "linux/amd64"
+            reference = AMD64_CONFIG
+        self.verify()
         if platform not in {"linux/arm64", "linux/amd64"}:
             raise PreflightError(
                 "worker_image_platform_unsupported",
                 "worker needs a Linux ARM64 or AMD64 image",
             )
+        self._reference = reference
         return platform
 
     def _image_metadata(self, projection: str, reference: str) -> str:
