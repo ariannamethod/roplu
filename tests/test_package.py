@@ -37,7 +37,9 @@ def snapshot(*, link: bool = False) -> bytes:
 
 def sdist(fmt: int = tarfile.PAX_FORMAT) -> bytes:
     # A short POSIX entry followed by a long path needing an extension.
-    first = tarfile.TarInfo("roplu/PKG-INFO").tobuf(tarfile.PAX_FORMAT)
+    info = tarfile.TarInfo("roplu/PKG-INFO")
+    info.size = 513
+    first = info.tobuf(tarfile.PAX_FORMAT) + b"a" * 513 + bytes(511)
     second = tarfile.TarInfo("roplu/" + "a" * 120).tobuf(fmt)
     return gzip.compress(first + second + bytes(1024), mtime=0)
 
@@ -123,6 +125,12 @@ class PackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "pax"):
                 package.package(self.out)
             hash_file.assert_not_called()
+        self.assertFalse(self.out.exists())
+
+    def test_rejects_nonzero_data_after_end_marker(self) -> None:
+        self.sdist += gzip.compress(b"unexpected")
+        with self.assertRaisesRegex(ValueError, "trailer"):
+            package.package(self.out)
         self.assertFalse(self.out.exists())
 
     def test_rejects_unsafe_or_occupied_destinations_before_build(self) -> None:
