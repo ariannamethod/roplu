@@ -29,6 +29,26 @@ Confirm the expected workers and slots. Use this same function for commands
 suggested by the dashboard or advice. Events come in pages of up to 100.
 Replace `0` with the last processed `seq` to fetch the next page.
 
+### Count blocked slots
+
+Run `roplu_here --json advice --summary` against an existing state directory
+to see why apparent capacity is unavailable. For example, a worker with two
+free slots can be draining while a third slot is held for recovery.
+In that case `blocked_by` contains `{"hold": 1, "worker_drain": 2}`.
+The summary omits worker, slot, task and attempt identifiers.
+
+The `roplu.capacity-summary.v1` report counts each blocked slot once.
+An existing lease or hold takes precedence over global drain, then worker
+conditions. The sum of the blocker counts plus `eligible` equals `total`.
+`health_counts` counts workers. `pending_count` counts recovery plan entries.
+Neither count adds to the number of blocked slots. A missing database
+returns an error without creating a new state directory.
+
+Check the observation time, heartbeat window and warnings. Run
+`roplu_here --json advice` locally to identify affected slots and
+`roplu_here pending` to inspect unfinished work. The summary never
+reserves capacity, changes a drain flag or contacts Docker.
+
 | Observation | Meaning |
 | --- | --- |
 | `FREE` | The slot has no outstanding reservation. |
