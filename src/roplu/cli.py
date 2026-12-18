@@ -9,7 +9,7 @@ from typing import Any
 
 from roplu import __version__, platforms
 from roplu.evidence import artifacts, records
-from roplu.execution import attempts, recovery, restart, runner, workload
+from roplu.execution import attempts, recovery, restart, runner, selection, workload
 from roplu.integrations import bernstein
 from roplu.state import documents
 from roplu.workers import fleet, health, planning, peers, registry
@@ -27,7 +27,7 @@ _COLUMNS = {
     "events": ("seq", "at", "attempt_id", "kind"),
     "pending": ("attempt_id", "resource_id", "phase", "action", "reason"),
 }
-_EXECUTION = {"demo", "run", "cancel", "reconcile"}
+_EXECUTION = {"demo", "run", "run-any", "cancel", "reconcile"}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -97,6 +97,19 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("resource", metavar="RESOURCE")
     run.add_argument("directory", type=Path, metavar="DIRECTORY")
     run.add_argument("--task", default="node-test")
+    run_any = commands.add_parser(
+        "run-any", help="run tests on the first eligible slot from an explicit list"
+    )
+    run_any.add_argument("directory", type=Path, metavar="DIRECTORY")
+    run_any.add_argument(
+        "--resource",
+        dest="resources",
+        action="append",
+        required=True,
+        metavar="RESOURCE",
+        help="candidate local slot; repeat in preference order, up to 64 unique IDs",
+    )
+    run_any.add_argument("--task", required=True)
     events = commands.add_parser("events", help="list up to 100 lifecycle events")
     events.add_argument(
         "--after", type=int, default=0, help="exclusive sequence number"
@@ -134,6 +147,10 @@ def _execute(args: argparse.Namespace, db: Database, cfg: Config) -> dict[str, A
         payload = workload.snapshot(args.directory)
     except OSError:
         raise ValueError("cannot read workload") from None
+    if args.command == "run-any":
+        return selection.submit_any(
+            db, _docker(), cfg, args.task, args.resources, payload
+        )
     return runner.submit(db, _docker(), cfg, args.task, args.resource, payload)
 
 
@@ -313,6 +330,11 @@ def main(argv: list[str] | None = None) -> int:
         code, message = 2, str(exc)
     except KeyError:
         code, message = 2, "Requested identifier or artifact not found."
+    except selection.NoEligibleResource:
+        code, message = (
+            2,
+            "No eligible candidate slot. Inspect advice and pending attempts.",
+        )
     except ValueError:
         code, message = 2, "Invalid configuration, input or admission request."
         if args.command == "bernstein-report":
