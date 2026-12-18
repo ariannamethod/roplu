@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from roplu import __version__, platforms
-from roplu.evidence import artifacts, records
+from roplu.evidence import artifacts, records, verification
 from roplu.execution import (
     attempts,
     doctor,
@@ -87,7 +87,21 @@ def _parser() -> argparse.ArgumentParser:
         ("cancel", "request cancellation"),
         ("reconcile", "recheck an attempt without replaying it"),
     ):
-        commands.add_parser(name, help=description).add_argument("id", metavar="ID")
+        command = commands.add_parser(name, help=description)
+        command.add_argument("id", metavar="ID")
+        if name == "artifact":
+            command.add_argument(
+                "--output",
+                type=Path,
+                metavar="FILE",
+                help="export exact bytes to a new private file",
+            )
+    verify = commands.add_parser(
+        "verify-record", help="check saved evidence without local state or Docker"
+    )
+    verify.add_argument("record", type=Path, metavar="RECORD")
+    verify.add_argument("--attempt-id", required=True, metavar="ID")
+    verify.add_argument("--artifact", type=Path, metavar="FILE")
     for name, description in (
         ("heartbeat", "record a healthy worker observation"),
         ("drain", "stop admitting work on a worker"),
@@ -195,6 +209,9 @@ def _result(args: argparse.Namespace, db: Database, cfg: Config) -> Any:
     if name in ("attempt", "junit-report"):
         return records.attempt_record(db, args.id)
     if name == "artifact":
+        if args.output is not None:
+            artifacts.export(db, args.id, args.output)
+            return {"attempt_id": args.id, "exported": True}
         try:
             return json.loads(artifacts.read_bytes(db, args.id))
         except ValueError:
@@ -324,6 +341,11 @@ def _run(args: argparse.Namespace) -> int:
     if args.command == "version":
         _show(args, {"version": __version__})
         return 0
+    if args.command == "verify-record":
+        _show(
+            args, verification.verify_files(args.record, args.attempt_id, args.artifact)
+        )
+        return 0
     cfg = load_config(args.config, home=args.home)
     if args.command == "validate":
         _show(args, {"valid": True})
@@ -335,11 +357,16 @@ def _run(args: argparse.Namespace) -> int:
     if args.command == "fleet" and not (cfg.home / "state.sqlite3").is_file():
         raise fleet.FleetConflict("Initialize this home with roplu status first.")
     try:
-        existing_only = args.command in (
-            "fleet",
-            "bernstein-report",
-            "junit-report",
-        ) or (args.command == "advice" and args.summary)
+        existing_only = (
+            args.command
+            in (
+                "fleet",
+                "bernstein-report",
+                "junit-report",
+            )
+            or (args.command == "advice" and args.summary)
+            or (args.command == "artifact" and args.output is not None)
+        )
         db = Database(cfg.home, initialize=not existing_only)
     except ValueError:
         raise RuntimeError("unsupported database") from None
@@ -385,6 +412,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     except ValueError:
         code, message = 2, "Invalid configuration, input or admission request."
+        if args.command == "verify-record":
+            message = "Evidence does not match. Check the saved attempt ID, record and exact artifact bytes."
         if args.command == "junit-report":
             message = "Use junit-report without --json and check the execution record and artifact."
         if args.command == "bernstein-report":
@@ -404,7 +433,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "withdraw":
             message = "Withdrawal unconfirmed. Inspect the attempt and pending plan before retrying."
         elif args.command == "artifact":
-            message = "Artifact verification failed."
+            message = "Artifact verification or export failed. Check the stored bytes and use a new output filename."
+        elif args.command == "verify-record":
+            message = "Cannot read evidence. Supply readable regular files."
     except KeyboardInterrupt:
         message = "Interrupted. Inspect pending attempts before retrying."
     print(json.dumps({"error": message}) if args.json else message, file=sys.stderr)

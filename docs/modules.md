@@ -9,6 +9,7 @@ Start with a task. The links below point to the code that owns the decision.
 | Choose one local slot from a reviewed list | [Selection](../src/roplu/execution/selection.py) → [reservations](../src/roplu/execution/reservations.py) → [runner](../src/roplu/execution/runner.py) | [Run-any guide](run-any.md). Selection ends when the attempt is reserved. |
 | Diagnose local prerequisites | [Doctor](../src/roplu/execution/doctor.py) → [preflight findings](../src/roplu/execution/preflight.py) → [local engine](../src/roplu/execution/local_engine.py) | [Doctor guide](doctor.md). Inspection does not admit or run work. |
 | Report one attempt to CI | [Records](../src/roplu/evidence/records.py) → [exporters](../src/roplu/integrations/exporters.py) | [JUnit guide](ci-reports.md). Preserve both the report and its exit status. |
+| Check transferred evidence without the controller | [Verification](../src/roplu/evidence/verification.py) → [records](../src/roplu/evidence/records.py) and exact artifact bytes | [Worked example](demo.md#verify-the-record-and-artifact). Keep the original attempt ID separately. |
 | Add a provider | [Inventory keys](../src/roplu/platforms.py) → [driver selection](../src/roplu/providers.py) → [drivers](../src/roplu/provisioning/drivers/) | [Coverage by mode](providers.md). Keep inventory and provisioning separate. |
 | Trace a guest agent | [Plan](../src/roplu/provisioning/guest.py) → [guest](../src/roplu/provisioning/guest_agent.py) → [receipt](../src/roplu/provisioning/output.py) | [Guest agent guide](guest-agent.md) |
 | Check a workflow handoff | [Yople](../src/roplu/integrations/workflow.py) → [provider report](../src/roplu/provisioning/workflow.py) → [Bernstein](../src/roplu/integrations/bernstein.py) | [Cloud handoffs](cloud-handoffs.md) |
@@ -98,6 +99,7 @@ Use the documented CLIs and data formats for external tools. The Python imports 
 | Modules | Responsibility |
 | --- | --- |
 | [`artifacts`](../src/roplu/evidence/artifacts.py), [`artifact_uri`](../src/roplu/evidence/artifact_uri.py), [`records`](../src/roplu/evidence/records.py) | Inspect exact output bytes, validate artifact addresses and verify portable records. |
+| [`verification`](../src/roplu/evidence/verification.py) | Check a saved record and exact artifact bytes without configuration, SQLite or Docker. |
 
 ## Workflow and export integrations
 

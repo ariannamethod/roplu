@@ -54,39 +54,28 @@ cannot release a slot. Roplu also checks the result and container removal.
 
 ## Verify the record and artifact
 
-Save both CLI responses privately. The `artifact` command verifies the stored
-bytes before printing JSON. Check the record's digest and event history,
-then compare the original artifact bytes with the recorded size and SHA-256.
-Hashing the CLI output would include its formatting and trailing newline.
+Save the record and exact artifact bytes privately. Keep the attempt ID from
+the original run separately. `artifact --output` refuses an existing filename.
+The file-only verifier checks the record's digest, event history and attempt
+ID, then compares the artifact's size and SHA-256. It opens no state directory
+or Docker connection. These commands use the source build installed above.
 
 ```sh
 demo_cli --json attempt "$id" > "$root/record.json"
-demo_cli --json artifact "$id" > "$root/result.json"
-"$py" -I - "$root" "$id" <<'PY'
-import hashlib, json, sys
-from pathlib import Path
-from roplu.evidence.artifacts import read_bytes
-from roplu.state.db import Database
-from roplu.evidence.records import verify_record
-
-root, key = Path(sys.argv[1]), sys.argv[2]
-record = json.loads((root / "record.json").read_bytes())
-assert verify_record(record) and record["attempt"]["id"] == key
-assert record["release"]["released"] and record["attempt"]["cleanup"]["absent"]
-body = read_bytes(Database(root / "state"), key)
-assert len(body) == record["artifact"]["size"]
-assert "sha256:" + hashlib.sha256(body).hexdigest() == record["artifact"]["digest"]
-result = json.loads(body)
-assert result == json.loads((root / "result.json").read_bytes())
-assert result["attempt_id"] == key and result["task_id"] == "test-capacity"
-assert result["outcome"] == "SUCCEEDED" and result["exit_code"] == 0
-print(key, record["record_digest"], record["artifact"]["digest"])
-PY
+demo_cli artifact "$id" --output "$root/artifact.json"
+"$root/controller/bin/roplu" --json verify-record "$root/record.json" \
+  --attempt-id "$id" --artifact "$root/artifact.json"
 ```
 
-Expect the ID and two digests. They check consistency, without authenticating
-the producer. The compact result contains the outcome and exit code. The
-worker discards raw test output.
+Expect `valid: true`, the ID and two digests, `phase: RELEASED` and
+`outcome: SUCCEEDED` for this example. A consistent failed or held run also
+verifies; inspect its phase and outcome separately. Verification authenticates
+neither the producer nor task acceptance. Each input must be a regular file
+of at most 1 MiB. Records without an artifact require omitting `--artifact`;
+records that describe an artifact require its exact bytes. The compact
+artifact contains the outcome and exit code; the worker discards raw test
+output. The default `artifact ID` JSON display remains available but its
+formatting and newline are not the exported artifact bytes.
 
 ## Inspect the API and dashboard
 
