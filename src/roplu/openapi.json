@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Roplu local read API",
-    "version": "0.2.1",
+    "version": "0.3.0",
     "description": "IPv4 loopback only. Any local process with access to the listening port can read these endpoints. No application authentication."
   },
   "paths": {

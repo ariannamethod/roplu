@@ -146,6 +146,28 @@ def _dispatch(
     return False
 
 
+def _run_reserved(
+    db: Database,
+    backend: Backend,
+    cfg: Config,
+    key: str,
+    daemon_id: str,
+    payload: bytes,
+) -> dict[str, Any]:
+    """Drive a newly reserved attempt once, retaining any uncertain dispatch."""
+    try:
+        with exclusive(db.home, key):
+            try:
+                timed_out = _dispatch(db, backend, cfg, key, daemon_id, payload)
+            except (OSError, RuntimeError, ValueError):
+                attempts.hold(db, key, _LAUNCH_HOLD)
+                return attempts.fetch(db, key)
+            return finish(db, backend, key, timed_out=timed_out)
+    except (OSError, ValueError):
+        attempts.hold(db, key, "dispatch lock unavailable")
+        return attempts.fetch(db, key)
+
+
 def submit(
     db: Database,
     backend: Backend,
@@ -172,14 +194,4 @@ def submit(
         ttl_s=cfg.heartbeat_ttl_s,
         **({"operation_id": operation_id} if operation_id is not None else {}),
     )
-    try:
-        with exclusive(db.home, key):
-            try:
-                timed_out = _dispatch(db, backend, cfg, key, daemon_id, payload)
-            except (OSError, RuntimeError, ValueError):
-                attempts.hold(db, key, _LAUNCH_HOLD)
-                return attempts.fetch(db, key)
-            return finish(db, backend, key, timed_out=timed_out)
-    except (OSError, ValueError):
-        attempts.hold(db, key, "dispatch lock unavailable")
-        return attempts.fetch(db, key)
+    return _run_reserved(db, backend, cfg, key, daemon_id, payload)

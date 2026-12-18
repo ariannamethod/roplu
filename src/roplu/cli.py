@@ -9,12 +9,22 @@ from typing import Any
 
 from roplu import __version__, platforms
 from roplu.evidence import artifacts, records
-from roplu.execution import attempts, recovery, restart, runner, workload
+from roplu.execution import (
+    attempts,
+    doctor,
+    recovery,
+    restart,
+    runner,
+    selection,
+    workload,
+)
 from roplu.integrations import bernstein
+from roplu.integrations.exporters import JUnitExporter
+from roplu.integrations.extensions import export_record
 from roplu.state import documents
 from roplu.workers import fleet, health, planning, peers, registry
 from roplu.api import metrics, views
-from roplu.state.config import IMAGE, Config, load_config
+from roplu.state.config import Config, load_config
 from roplu.state.db import Database
 from roplu.execution.docker import Docker
 from roplu.api.server import make_server
@@ -27,7 +37,7 @@ _COLUMNS = {
     "events": ("seq", "at", "attempt_id", "kind"),
     "pending": ("attempt_id", "resource_id", "phase", "action", "reason"),
 }
-_EXECUTION = {"demo", "run", "cancel", "reconcile"}
+_EXECUTION = {"demo", "run", "run-any", "cancel", "reconcile"}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -48,7 +58,7 @@ def _parser() -> argparse.ArgumentParser:
     for name, description in (
         ("version", "show the installed version"),
         ("validate", "check the configuration without opening a database"),
-        ("doctor", "check the local Docker engine and pinned image"),
+        ("doctor", "diagnose the local Docker engine and pinned image without changes"),
         ("status", "summarize capacity and current work"),
         ("nodes", "list registered nodes"),
         ("workers", "list workers and effective health"),
@@ -62,6 +72,10 @@ def _parser() -> argparse.ArgumentParser:
         commands.add_parser(name, help=description)
     for name, description in (
         ("attempt", "show an execution record"),
+        (
+            "junit-report",
+            "report an existing attempt as JUnit XML with its lifecycle status",
+        ),
         ("artifact", "read a verified result"),
         ("withdraw", "release an unstarted attempt after verifying non-execution"),
         ("cancel", "request cancellation"),
@@ -97,6 +111,19 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("resource", metavar="RESOURCE")
     run.add_argument("directory", type=Path, metavar="DIRECTORY")
     run.add_argument("--task", default="node-test")
+    run_any = commands.add_parser(
+        "run-any", help="run tests on the first eligible slot from an explicit list"
+    )
+    run_any.add_argument("directory", type=Path, metavar="DIRECTORY")
+    run_any.add_argument(
+        "--resource",
+        dest="resources",
+        action="append",
+        required=True,
+        metavar="RESOURCE",
+        help="candidate local slot; repeat in preference order, up to 64 unique IDs",
+    )
+    run_any.add_argument("--task", required=True)
     events = commands.add_parser("events", help="list up to 100 lifecycle events")
     events.add_argument(
         "--after", type=int, default=0, help="exclusive sequence number"
@@ -134,6 +161,10 @@ def _execute(args: argparse.Namespace, db: Database, cfg: Config) -> dict[str, A
         payload = workload.snapshot(args.directory)
     except OSError:
         raise ValueError("cannot read workload") from None
+    if args.command == "run-any":
+        return selection.submit_any(
+            db, _docker(), cfg, args.task, args.resources, payload
+        )
     return runner.submit(db, _docker(), cfg, args.task, args.resource, payload)
 
 
@@ -149,7 +180,7 @@ def _result(args: argparse.Namespace, db: Database, cfg: Config) -> Any:
     if name in ("status", "nodes", "workers", "resources", "attempts"):
         overview = views.overview(db, cfg.heartbeat_ttl_s)
         return overview if name == "status" else overview[name]
-    if name == "attempt":
+    if name in ("attempt", "junit-report"):
         return records.attempt_record(db, args.id)
     if name == "artifact":
         try:
@@ -215,8 +246,21 @@ def _table(name: str, rows: list[dict[str, Any]]) -> None:
 
 def _show(args: argparse.Namespace, data: Any) -> None:
     name = args.command
-    if args.json:
+    if name == "junit-report":
+        sys.stdout.write(export_record(data, JUnitExporter()).decode("utf-8"))
+    elif args.json:
         print(json.dumps(data, sort_keys=True, separators=(",", ":")))
+    elif name == "doctor":
+        print("Local Docker preflight", "ready" if data["ready"] else "not ready")
+        for check in data["checks"]:
+            print(f"[{check['status']}] {check['name']}: {check['message']}")
+            if check["next_step"]:
+                print(f"  Next: {check['next_step']}")
+        if data["platform"] is not None:
+            print("platform", data["platform"])
+        print(
+            "Admission and existing attempts are checked separately with advice and pending."
+        )
     elif name == "status":
         print(f"Roplu {__version__}  {data['generated_at']}")
         print(
@@ -261,6 +305,8 @@ def _serve(args: argparse.Namespace, db: Database, cfg: Config) -> None:
 
 
 def _run(args: argparse.Namespace) -> int:
+    if args.command == "junit-report" and args.json:
+        raise ValueError("junit-report always writes XML")
     if args.command == "version":
         _show(args, {"version": __version__})
         return 0
@@ -269,16 +315,16 @@ def _run(args: argparse.Namespace) -> int:
         _show(args, {"valid": True})
         return 0
     if args.command == "doctor":
-        _show(
-            args,
-            {"backend": "docker", "image": IMAGE, "platform": _docker().preflight()},
-        )
-        return 0
+        report = doctor.inspect(Docker)
+        _show(args, report)
+        return 0 if report["ready"] else 3
     if args.command == "fleet" and not (cfg.home / "state.sqlite3").is_file():
         raise fleet.FleetConflict("Initialize this home with roplu status first.")
     try:
         db = Database(
-            cfg.home, initialize=args.command not in ("fleet", "bernstein-report")
+            cfg.home,
+            initialize=args.command
+            not in ("fleet", "bernstein-report", "junit-report"),
         )
     except ValueError:
         raise RuntimeError("unsupported database") from None
@@ -287,14 +333,18 @@ def _run(args: argparse.Namespace) -> int:
         return 0
     result = _result(args, db, cfg)
     _show(args, result)
+    if args.command == "junit-report":
+        result = result["attempt"]
     if (
         args.command == "inventory"
         and args.action == "refresh"
         and result.get("reason")
     ):
         return 3
-    if args.command in _EXECUTION or (
-        args.command == "peer" and args.action in ("run", "recover")
+    if (
+        args.command in _EXECUTION
+        or args.command == "junit-report"
+        or (args.command == "peer" and args.action in ("run", "recover"))
     ):
         if result["phase"] != "RELEASED":
             return 3
@@ -313,8 +363,15 @@ def main(argv: list[str] | None = None) -> int:
         code, message = 2, str(exc)
     except KeyError:
         code, message = 2, "Requested identifier or artifact not found."
+    except selection.NoEligibleResource:
+        code, message = (
+            2,
+            "No eligible candidate slot. Inspect advice and pending attempts.",
+        )
     except ValueError:
         code, message = 2, "Invalid configuration, input or admission request."
+        if args.command == "junit-report":
+            message = "Use junit-report without --json and check the execution record and artifact."
         if args.command == "bernstein-report":
             message = (
                 "Check the Bernstein version, in-progress task and execution record."

@@ -71,7 +71,7 @@ on the local controller, use **Recovery** instead.
 
 ## Quick start
 
-For the published [0.2.0 release](https://github.com/sipyourdrink-ltd/roplu/releases/tag/v0.2.0),
+For [packaged releases](https://github.com/sipyourdrink-ltd/roplu/releases),
 download the verified files from GitHub and check the digest. The commands
 below build and install the version in your checkout.
 
@@ -114,6 +114,18 @@ roplu_demo status
 
 Expect one free slot. The [full walkthrough](docs/demo.md) also checks the
 event history and the SHA-256 digest of the stored result.
+
+## Local operator commands
+
+| Task | Command | What it verifies |
+| --- | --- | --- |
+| Find a first-run prerequisite failure | [`roplu --json doctor`](docs/doctor.md) | Docker CLI, local endpoint, engine and pinned image. A prerequisite check does not establish slot eligibility or a workload result. |
+| Use an available slot from a reviewed list | [`roplu run-any examples/workload --resource slot-a --resource slot-b --task test-capacity`](docs/run-any.md) | The first eligible candidate is reserved atomically. There is no retry on another slot after reservation. |
+| Report an existing attempt to CI | [`roplu junit-report ATTEMPT > result.xml`](docs/ci-reports.md) | One verified execution summary. Only verified success with completed cleanup returns exit status zero. |
+
+Use `--home` to select the same controller state for the run and its report.
+The [CI guide](docs/ci-reports.md) includes GitLab and Jenkins examples for
+trusted runners. Reporting does not execute or reconcile a workload.
 
 ## Read the execution record
 

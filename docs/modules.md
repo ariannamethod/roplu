@@ -6,6 +6,9 @@ Start with a task. The links below point to the code that owns the decision.
 | --- | --- | --- |
 | Find a run after a disconnect | [Attempts](../src/roplu/execution/attempts.py) → [recovery](../src/roplu/execution/recovery.py) → [records](../src/roplu/evidence/records.py) | [Worked example](demo.md). A missing result can outlive the worker. |
 | See whether a worker is available | [Inventory](../src/roplu/workers/inventory.py) → [planning](../src/roplu/workers/planning.py) → [reservations](../src/roplu/execution/reservations.py) | Only a successful reservation grants a slot. |
+| Choose one local slot from a reviewed list | [Selection](../src/roplu/execution/selection.py) → [reservations](../src/roplu/execution/reservations.py) → [runner](../src/roplu/execution/runner.py) | [Run-any guide](run-any.md). Selection ends when the attempt is reserved. |
+| Diagnose local prerequisites | [Doctor](../src/roplu/execution/doctor.py) → [preflight findings](../src/roplu/execution/preflight.py) → [local engine](../src/roplu/execution/local_engine.py) | [Doctor guide](doctor.md). Inspection does not admit or run work. |
+| Report one attempt to CI | [Records](../src/roplu/evidence/records.py) → [exporters](../src/roplu/integrations/exporters.py) | [JUnit guide](ci-reports.md). Preserve both the report and its exit status. |
 | Add a provider | [Inventory keys](../src/roplu/platforms.py) → [driver selection](../src/roplu/providers.py) → [drivers](../src/roplu/provisioning/drivers/) | [Coverage by mode](providers.md). Keep inventory and provisioning separate. |
 | Trace a guest agent | [Plan](../src/roplu/provisioning/guest.py) → [guest](../src/roplu/provisioning/guest_agent.py) → [receipt](../src/roplu/provisioning/output.py) | [Guest agent guide](guest-agent.md) |
 | Check a workflow handoff | [Yople](../src/roplu/integrations/workflow.py) → [provider report](../src/roplu/provisioning/workflow.py) → [Bernstein](../src/roplu/integrations/bernstein.py) | [Cloud handoffs](cloud-handoffs.md) |
@@ -31,8 +34,10 @@ Use the documented CLIs and data formats for external tools. The Python imports 
 | Modules | Responsibility |
 | --- | --- |
 | [`attempts`](../src/roplu/execution/attempts.py), [`reservations`](../src/roplu/execution/reservations.py) | Track the lifecycle of a run and acquire capacity in SQLite. |
+| [`selection`](../src/roplu/execution/selection.py) | Select and reserve one eligible slot from an explicit list in one transaction. |
 | [`workload`](../src/roplu/execution/workload.py), [`backend`](../src/roplu/execution/backend.py), [`runner`](../src/roplu/execution/runner.py) | Prepare the selected inputs and dispatch once to an admitted backend. |
 | [`docker`](../src/roplu/execution/docker.py), [`local_engine`](../src/roplu/execution/local_engine.py) | Run the [Node worker](../src/roplu/worker.cjs) through the local engine. |
+| [`doctor`](../src/roplu/execution/doctor.py), [`preflight`](../src/roplu/execution/preflight.py) | Report bounded prerequisite findings with typed failure categories. |
 | [`recovery`](../src/roplu/execution/recovery.py), [`restart`](../src/roplu/execution/restart.py), [`withdrawal`](../src/roplu/execution/withdrawal.py) | Reconcile one attempt or all pending attempts. Withdraw only when non-execution is proven. |
 
 ## Worker inventory and scheduling
@@ -101,7 +106,7 @@ Use the documented CLIs and data formats for external tools. The Python imports 
 | Modules | Responsibility |
 | --- | --- |
 | [`bernstein`](../src/roplu/integrations/bernstein.py), [`workflow`](../src/roplu/integrations/workflow.py) | Map Bernstein tasks and link evidence to Yople assignments. |
-| [`extensions`](../src/roplu/integrations/extensions.py), [`exporters`](../src/roplu/integrations/exporters.py) | Export verified records through in-process encoders. |
+| [`extensions`](../src/roplu/integrations/extensions.py), [`exporters`](../src/roplu/integrations/exporters.py) | Export verified records through in-process JSONL, CSV and JUnit encoders. |
 
 ## When moving code
 

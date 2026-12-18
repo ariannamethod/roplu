@@ -1,6 +1,6 @@
 # Roplu readiness matrix
 
-**0.2.0.** One trusted operator can run a
+**0.3.0.** One trusted operator can run a
 bounded Node test on a local Docker worker, inspect the result and reconcile
 an interrupted attempt. Explicit withdrawal covers proven non-execution.
 An uncertain launch can still block its slot and maintenance. Start with the [worked example](demo.md).
@@ -59,6 +59,7 @@ ROPLU_DOCKER=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH=src:. python3 -m pyte
 | Worker loss and heartbeat expiry | Prior infrastructure regressions | `workers/health.py`, `execution/recovery.py` | Host | `test_health.py`, `test_recovery.py` simulate stale or missing workers and reopen held attempts | REPRODUCED | Explicit `lost` or `expire` holds work. Time alone never releases it. |
 | Free slots, eligibility and outage advice | Prior worker manager | `api/views.py`, `workers/planning.py` | Host | `test_views.py`, `test_planning.py` compare free and eligible counts under stale health, drain and profile changes | REPRODUCED | FREE means unoccupied. Advice uses recorded state without checking Docker or a proposed task. |
 | Exclusive reservation and duplicate suppression | Prior infrastructure regressions | `execution/reservations.py`, `state/db.py` | Host | `test_admission.py`, `test_attempts.py`, `test_concurrent_handoff.py` race clients on one and two slots, reopen and retry | REPRODUCED | One outstanding reservation per slot and per task plus input. A new attempt is allowed after release. |
+| Explicit candidate-slot selection | Local admission contract | `execution/selection.py`, [operator guide](run-any.md) | Linux x86-64, Python 3.12, local SQLite | `test_selection.py` races callers, rejects duplicates, rolls back failed event writes and preserves uncertain dispatch on the original slot | REPRODUCED | One Docker engine per home; ordered preference, no load balancing, fairness, waiting queue or automatic retry. |
 | Local contention measurements | Original | `tools/measure.py` | Host | [Measurement procedure and sample](measurements.md) check four-way races, committed events and read latency | REPRODUCED | Synthetic single-process measurements. No sustained throughput estimate. |
 
 ## Execution and recovery
@@ -66,6 +67,7 @@ ROPLU_DOCKER=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH=src:. python3 -m pyte
 | Feature | Origin | Implementation | Platform | Evidence | Readiness | Limitation |
 | --- | --- | --- | --- | --- | --- | --- |
 | Local engine and cached image preflight | Prior worker manager | `execution/local_engine.py`, `execution/docker.py` | Docker | `roplu doctor` and `tools/check_platform.py` inspect the cache. `test_transport.py` simulates endpoint and engine changes | REPRODUCED | Unix socket only. Architecture metadata cannot prove workload compatibility. |
+| Named prerequisite findings | Local preflight contract | `execution/doctor.py`, `execution/preflight.py`, [doctor guide](doctor.md) | Linux x86-64, Python 3.12, simulated Docker observations | `test_doctor.py` checks missing prerequisites, unknown observations, identity changes, bounded calls and no state initialization | REPRODUCED | Metadata inspection only. An image-inspection error does not prove the image is absent. No automatic repair. |
 | CommonJS snapshot and input digest | Original | `execution/workload.py` | Host | `test_workload.py` checks names, links, size and digest against input bytes | REPRODUCED | Up to 32 top-level .cjs files, at least one .test.cjs, 256 KiB encoded. No dependency installation. |
 | Single-use container and resource limits | Prior worker manager | `execution/docker.py`, `worker.cjs` | Docker | `test_docker.py` checks CPU, memory, PID and isolation arguments. `test_docker_live.py` runs the profile | REPRODUCED | Tests exercise the configured profile. They do not measure every limit under load. Trusted workloads only. |
 | CLI test run, exit and cleanup | Original | `cli.py`, `execution/runner.py`, `examples/workload` | Docker | [Run the capacity fixture](demo.md) from the installed wheel. `test_docker_live.py` checks success, assertion failure, terminal evidence and absence | REPRODUCED | Fixed Node test command. A failed test can release its slot after verified cleanup. |
@@ -95,6 +97,7 @@ ROPLU_DOCKER=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH=src:. python3 -m pyte
 | Feature | Origin | Implementation | Platform | Evidence | Readiness | Limitation |
 | --- | --- | --- | --- | --- | --- | --- |
 | Exporter v1, JSON Lines and CSV | Original | `integrations/extensions.py`, `integrations/exporters.py`, `tools/export_record.py` | Host | `test_extensions.py` checks format, copying, errors and byte limits. Pipe a [demo record](demo.md) to the tool with `--format jsonl` or `--format csv` | REPRODUCED | Trusted in-process exporters. CSV omits verification evidence. |
+| JUnit execution summary | Verified record export | `integrations/exporters.py`, `cli.py`, [CI guide](ci-reports.md) | Linux x86-64, Python 3.12, temporary local state | `test_junit.py` checks released, failed, held and unknown records, damaged artifacts, XML output and CLI exit status | REPRODUCED | One summary testcase per attempt, no invented test detail or duration. GitLab/Jenkins examples follow their documented interfaces; hosted instances have not been exercised here. |
 | Backend v1 for additional implementations | Original | `execution/backend.py`, `execution/runner.py` | Host | `test_extensions.py` compares method signatures. `test_runner.py` exercises a simulated backend against the [contract](extensions.md) | EXPERIMENTAL | Only local Docker has executed a real workload. No third-party backend qualification. |
 | Artifact URI handling | Upstream Bernstein | `evidence/artifact_uri.py` | Host | `compat/test_artifact_uri.py` checks parsing, canonical forms, patterns and deterministic references | REPRODUCED | URI handling alone transfers no artifacts. |
 | Offline Bernstein task, report and receipt | Bernstein 4.0.4, 4.0.0 and 3.20.0 report contracts | `integrations/bernstein.py` | Host | With the pinned library and dependencies, run `PYTHONPATH=src python3 tools/check_bernstein.py` to post and verify a local fixture. `test_bernstein.py` checks mismatches | REPRODUCED | Real library, synthetic task and execution, temporary evidence store. No live task mutation, orchestration or acceptance. |

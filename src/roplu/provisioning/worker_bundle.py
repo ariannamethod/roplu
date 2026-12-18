@@ -18,6 +18,7 @@ PEER_FILES = (
     "execution/backend.py",
     "execution/docker.py",
     "execution/local_engine.py",
+    "execution/preflight.py",
     "execution/recovery.py",
     "execution/reservations.py",
     "execution/restart.py",
