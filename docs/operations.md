@@ -160,6 +160,12 @@ separately. Stop on any failure.
    Restore snapshots only into a new home for disaster recovery. Account
    for all work since the snapshot before resuming.
 
+If `roplu-admin restore` fails while publishing the snapshot, it tries to
+remove the empty home it just created. After correcting the failure, retry
+manually at the same path only if it is absent. If a directory or database
+remains, keep services offline and inspect it before proceeding. A directory
+sync error can occur after the database has been installed.
+
 ## Read the monitoring signals
 
 The overview leads with eligible slots. A free slot can still be ineligible

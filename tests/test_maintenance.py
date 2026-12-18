@@ -1,5 +1,6 @@
 """Offline maintenance contracts with real SQLite and two local CLI stand-ins."""
 
+import errno
 import json
 import shlex
 import sqlite3
@@ -8,10 +9,11 @@ from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from fake_engine import FakeEngine
 from roplu.execution import attempts
-from roplu import link_worker
+from roplu import admin, link_worker
 from roplu.workers import peers
 from roplu.state.config import IMAGE, Config
 from roplu.state.db import Database
@@ -209,6 +211,53 @@ class MaintenanceTests(unittest.TestCase):
             restore(self.archive, checksum, self.db.home)
         self.assertEqual(digest(self.archive), checksum)
         self.assertEqual(digest(self.db.path), before)
+
+    def test_admin_restore_can_retry_after_failed_publication(self) -> None:
+        set_drain(self.db, True)
+        checksum = backup(self.db, self.archive)
+        args = ["--home", str(self.target), "restore", str(self.archive), checksum]
+        with patch("os.link", side_effect=OSError(errno.ENOSPC, "no space")) as link:
+            self.assertEqual(admin.main(args), 1)
+            link.assert_called_once()
+        left_home = self.target.exists()
+        self.assertEqual(admin.main(args), 0)
+        self.assertFalse(left_home)
+        self.assertTrue(overview(Database(self.target))["drain"])
+        self.assertEqual(digest(self.archive), checksum)
+
+    def test_restore_failure_keeps_replacement_or_populated_home(self) -> None:
+        set_drain(self.db, True)
+        checksum = backup(self.db, self.archive)
+        for scenario in ("replaced", "populated"):
+            target = self.base / scenario
+            failure = OSError(errno.ENOSPC, "no space")
+
+            def interrupt(*args):
+                if scenario == "replaced":
+                    target.rename(self.base / "moved")
+                    target.mkdir()
+                else:
+                    (target / "other").write_text("keep")
+                raise failure
+
+            with (
+                self.subTest(scenario=scenario),
+                patch("os.link", side_effect=interrupt),
+            ):
+                with self.assertRaises(OSError) as caught:
+                    restore(self.archive, checksum, target)
+                self.assertIs(caught.exception, failure)
+                self.assertTrue(target.is_dir())
+                if scenario == "populated":
+                    self.assertEqual((target / "other").read_text(), "keep")
+
+    def test_restore_sync_error_keeps_published_database(self) -> None:
+        set_drain(self.db, True)
+        checksum = backup(self.db, self.archive)
+        with patch("roplu.state.maintenance._sync_dir", side_effect=OSError):
+            with self.assertRaises(OSError):
+                restore(self.archive, checksum, self.target)
+        self.assertEqual(digest(self.target / "state.sqlite3"), checksum)
 
     def test_restore_requires_digest_and_valid_database(self) -> None:
         set_drain(self.db, True)

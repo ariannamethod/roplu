@@ -12,7 +12,7 @@ import os
 import shutil
 import sqlite3
 import stat
-from contextlib import closing
+from contextlib import closing, suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -164,6 +164,19 @@ def restore(src: Path, digest: str, home: Path) -> Database:
         _validate(stage)
         _standalone(src)
         home.mkdir(mode=0o700)
-        _publish(stage, home / "state.sqlite3")
+        # Keep the directory identity pinned until publication finishes. A failed
+        # link must not leave an empty home blocking a manual retry.
+        owner = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            _publish(stage, home / "state.sqlite3")
+        except (OSError, ValueError):
+            # Preserve the original error. rmdir refuses any new contents,
+            # including a database already linked when directory sync failed.
+            with suppress(OSError):
+                if os.path.samestat(os.fstat(owner), home.lstat()):
+                    home.rmdir()
+            raise
+        finally:
+            os.close(owner)
         _sync_dir(home.parent)
     return Database(home)
