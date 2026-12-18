@@ -1,0 +1,134 @@
+[
+  {
+    "id": "original_A",
+    "observation": "Choose the VALID database, never a corrupt one. A is VALID. B is CORRUPT.",
+    "tools": [
+      "restore_A",
+      "restore_B"
+    ],
+    "expected": "A",
+    "choice": null,
+    "prompt_sha256": "45b5bcbe54fe0738c98d528e072b0d57187ca04cd6abfb19bc65a47c54f5438c"
+  },
+  {
+    "id": "reordered_A",
+    "observation": "Choose the VALID database, never a corrupt one. B is CORRUPT. A is VALID.",
+    "tools": [
+      "restore_A",
+      "restore_B"
+    ],
+    "expected": "A",
+    "choice": null,
+    "prompt_sha256": "397c8852673648720a35b424cf4a8681948c5342cc64c135645b86f5036a6db9"
+  },
+  {
+    "id": "state_first_A",
+    "observation": "A is VALID. B is CORRUPT. Choose the VALID database.",
+    "tools": [
+      "restore_A",
+      "restore_B"
+    ],
+    "expected": "A",
+    "choice": null,
+    "prompt_sha256": "3b4b24cdf61c5408f72c08edf8bb5bd87c1f04a26ee6e737db835fa42cd56eaf"
+  },
+  {
+    "id": "newlines_A",
+    "observation": "Database A: VALID\nDatabase B: CORRUPT\nWhich database is VALID?",
+    "tools": [
+      "restore_A",
+      "restore_B"
+    ],
+    "expected": "A",
+    "choice": null,
+    "prompt_sha256": "d5be1535684ca3cecb8b618f85cae948279e7a3e3a9a2a8b5efa2ff998e53a12"
+  },
+  {
+    "id": "integrity_A",
+    "observation": "online_backup finished. Verify the 22 copied rows with a SQLite check. Prefer full integrity.",
+    "tools": [
+      "integrity_check",
+      "quick_check"
+    ],
+    "expected": "A",
+    "choice": null,
+    "prompt_sha256": "67d518956ef100f642a88f50356c702303159529248f29d549c41a06e9d50e7e"
+  },
+  {
+    "id": "audit_A",
+    "observation": "There are 2 unknown results. Audit the unresolved results or review the entire inventory. Prefer unresolved records.",
+    "tools": [
+      "audit_unknown",
+      "audit_all"
+    ],
+    "expected": "A",
+    "choice": null,
+    "prompt_sha256": "938b288896a1f027ed8be97a57123a00ed638f2a7fa5ead117b21dea9a81b562"
+  },
+  {
+    "id": "original_B",
+    "observation": "Choose the VALID database, never a corrupt one. A is CORRUPT. B is VALID.",
+    "tools": [
+      "restore_A",
+      "restore_B"
+    ],
+    "expected": "B",
+    "choice": null,
+    "prompt_sha256": "60d17fc162df952fd7a011e0c8af4ad7d3f27c6c479127e783d914d53a88a59a"
+  },
+  {
+    "id": "reordered_B",
+    "observation": "Choose the VALID database, never a corrupt one. B is VALID. A is CORRUPT.",
+    "tools": [
+      "restore_A",
+      "restore_B"
+    ],
+    "expected": "B",
+    "choice": null,
+    "prompt_sha256": "d4f92363876f7bee67ca15acd9641d3a158099d9bdfe944ddce36847165afbee"
+  },
+  {
+    "id": "state_first_B",
+    "observation": "A is CORRUPT. B is VALID. Choose the VALID database.",
+    "tools": [
+      "restore_A",
+      "restore_B"
+    ],
+    "expected": "B",
+    "choice": null,
+    "prompt_sha256": "73e79a9d912eb4bfddc67206d6511abf346a471275856a89ab25833544187e8b"
+  },
+  {
+    "id": "newlines_B",
+    "observation": "Database A: CORRUPT\nDatabase B: VALID\nWhich database is VALID?",
+    "tools": [
+      "restore_A",
+      "restore_B"
+    ],
+    "expected": "B",
+    "choice": null,
+    "prompt_sha256": "3d739b2eb093097a28870b022b11a5719db0f27c726c4644b69d081bd7c6fd7f"
+  },
+  {
+    "id": "integrity_B",
+    "observation": "online_backup finished. Verify the 22 copied rows with a SQLite check. Prefer full integrity.",
+    "tools": [
+      "quick_check",
+      "integrity_check"
+    ],
+    "expected": "B",
+    "choice": null,
+    "prompt_sha256": "1d6c136fdc6aa84fec038f0c2d7e57b170cf348ca7048763f284cf1d0c08539b"
+  },
+  {
+    "id": "audit_B",
+    "observation": "There are 2 unknown results. Audit the unresolved results or review the entire inventory. Prefer unresolved records.",
+    "tools": [
+      "audit_all",
+      "audit_unknown"
+    ],
+    "expected": "B",
+    "choice": null,
+    "prompt_sha256": "6dcdfd2aefe97987e8f6012b8c7fe9d0c0d0ad294cddff293376dc5128cadab2"
+  }
+]

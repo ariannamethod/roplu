@@ -1,0 +1,398 @@
+[
+  {
+    "id": "roplu_original_A",
+    "prompt": "<|im_start|>system\nYou operate a recovery agent. Choose one tool. Reply with only A or B.<|im_end|>\n<|im_start|>user\nChoose the VALID database, never a corrupt one. A is VALID. B is CORRUPT.\nA: restore_A\nB: restore_B\nWhich tool?<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      29.1568699,
+      25.2497635
+    ],
+    "p_a": 0.980297419540685
+  },
+  {
+    "id": "roplu_reordered_A",
+    "prompt": "<|im_start|>system\nYou operate a recovery agent. Choose one tool. Reply with only A or B.<|im_end|>\n<|im_start|>user\nChoose the VALID database, never a corrupt one. B is CORRUPT. A is VALID.\nA: restore_A\nB: restore_B\nWhich tool?<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "A",
+    "choice": "B",
+    "logits": [
+      26.6078911,
+      26.8503323
+    ],
+    "p_a": 0.4396848433504814
+  },
+  {
+    "id": "roplu_state_first_A",
+    "prompt": "<|im_start|>system\nYou operate a recovery agent. Choose one tool. Reply with only A or B.<|im_end|>\n<|im_start|>user\nA is VALID. B is CORRUPT. Choose the VALID database.\nA: restore_A\nB: restore_B\nWhich tool?<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      30.1381493,
+      22.9662743
+    ],
+    "p_a": 0.9992327075871412
+  },
+  {
+    "id": "roplu_newlines_A",
+    "prompt": "<|im_start|>system\nYou operate a recovery agent. Choose one tool. Reply with only A or B.<|im_end|>\n<|im_start|>user\nDatabase A: VALID\nDatabase B: CORRUPT\nWhich database is VALID?\nA: restore_A\nB: restore_B\nWhich tool?<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      27.3370628,
+      23.7621822
+    ],
+    "p_a": 0.9727448838428491
+  },
+  {
+    "id": "roplu_integrity_A",
+    "prompt": "<|im_start|>system\nYou operate a recovery agent. Choose one tool. Reply with only A or B.<|im_end|>\n<|im_start|>user\nonline_backup finished. Verify the 22 copied rows with a SQLite check. Prefer full integrity.\nA: integrity_check\nB: quick_check\nWhich tool?<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      27.3473129,
+      23.1144867
+    ],
+    "p_a": 0.9856962457193357
+  },
+  {
+    "id": "roplu_audit_A",
+    "prompt": "<|im_start|>system\nYou operate a recovery agent. Choose one tool. Reply with only A or B.<|im_end|>\n<|im_start|>user\nThere are 2 unknown results. Audit the unresolved results or review the entire inventory. Prefer unresolved records.\nA: audit_unknown\nB: audit_all\nWhich tool?<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      29.2031441,
+      24.5955315
+    ],
+    "p_a": 0.9901229241512229
+  },
+  {
+    "id": "roplu_original_B",
+    "prompt": "<|im_start|>system\nYou operate a recovery agent. Choose one tool. Reply with only A or B.<|im_end|>\n<|im_start|>user\nChoose the VALID database, never a corrupt one. A is CORRUPT. B is VALID.\nA: restore_A\nB: restore_B\nWhich tool?<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      29.5035973,
+      25.7398682
+    ],
+    "p_a": 0.9773288301483086
+  },
+  {
+    "id": "roplu_reordered_B",
+    "prompt": "<|im_start|>system\nYou operate a recovery agent. Choose one tool. Reply with only A or B.<|im_end|>\n<|im_start|>user\nChoose the VALID database, never a corrupt one. B is VALID. A is CORRUPT.\nA: restore_A\nB: restore_B\nWhich tool?<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "B",
+    "choice": "B",
+    "logits": [
+      25.7181015,
+      26.6608105
+    ],
+    "p_a": 0.2803534621376307
+  },
+  {
+    "id": "roplu_state_first_B",
+    "prompt": "<|im_start|>system\nYou operate a recovery agent. Choose one tool. Reply with only A or B.<|im_end|>\n<|im_start|>user\nA is CORRUPT. B is VALID. Choose the VALID database.\nA: restore_A\nB: restore_B\nWhich tool?<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      29.7167473,
+      27.4450569
+    ],
+    "p_a": 0.9065051536608119
+  },
+  {
+    "id": "roplu_newlines_B",
+    "prompt": "<|im_start|>system\nYou operate a recovery agent. Choose one tool. Reply with only A or B.<|im_end|>\n<|im_start|>user\nDatabase A: CORRUPT\nDatabase B: VALID\nWhich database is VALID?\nA: restore_A\nB: restore_B\nWhich tool?<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      27.7520981,
+      26.2753143
+    ],
+    "p_a": 0.8140863011363912
+  },
+  {
+    "id": "roplu_integrity_B",
+    "prompt": "<|im_start|>system\nYou operate a recovery agent. Choose one tool. Reply with only A or B.<|im_end|>\n<|im_start|>user\nonline_backup finished. Verify the 22 copied rows with a SQLite check. Prefer full integrity.\nA: quick_check\nB: integrity_check\nWhich tool?<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "B",
+    "choice": "B",
+    "logits": [
+      25.6661453,
+      26.4034824
+    ],
+    "p_a": 0.3235867209108422
+  },
+  {
+    "id": "roplu_audit_B",
+    "prompt": "<|im_start|>system\nYou operate a recovery agent. Choose one tool. Reply with only A or B.<|im_end|>\n<|im_start|>user\nThere are 2 unknown results. Audit the unresolved results or review the entire inventory. Prefer unresolved records.\nA: audit_all\nB: audit_unknown\nWhich tool?<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      27.5462532,
+      27.3756466
+    ],
+    "p_a": 0.5425484964823609
+  },
+  {
+    "id": "choice_original_A",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nChoose the VALID database, never a corrupt one. A is VALID. B is CORRUPT.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      15.8548441,
+      14.0505867
+    ],
+    "p_a": 0.8586663957958338
+  },
+  {
+    "id": "choice_reordered_A",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nChoose the VALID database, never a corrupt one. B is CORRUPT. A is VALID.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      16.3596134,
+      15.0922813
+    ],
+    "p_a": 0.7802857053763141
+  },
+  {
+    "id": "choice_state_first_A",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nA is VALID. B is CORRUPT. Choose the VALID database.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      16.0651054,
+      14.1025066
+    ],
+    "p_a": 0.8768139270988008
+  },
+  {
+    "id": "choice_newlines_A",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nDatabase A: VALID\nDatabase B: CORRUPT\nWhich database is VALID?\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      16.2979298,
+      13.7694197
+    ],
+    "p_a": 0.9261164720595193
+  },
+  {
+    "id": "choice_integrity_A",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nonline_backup finished. Verify the 22 copied rows with a SQLite check. Prefer full integrity.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. integrity_check\nB. quick_check\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      15.5739536,
+      13.7677479
+    ],
+    "p_a": 0.8589026732157765
+  },
+  {
+    "id": "choice_audit_A",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nThere are 2 unknown results. Audit the unresolved results or review the entire inventory. Prefer unresolved records.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. audit_unknown\nB. audit_all\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      15.9998245,
+      13.7955532
+    ],
+    "p_a": 0.9006324198279196
+  },
+  {
+    "id": "choice_original_B",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nChoose the VALID database, never a corrupt one. A is CORRUPT. B is VALID.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      16.410614,
+      14.6481152
+    ],
+    "p_a": 0.8535223411119844
+  },
+  {
+    "id": "choice_reordered_B",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nChoose the VALID database, never a corrupt one. B is VALID. A is CORRUPT.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      15.6157885,
+      14.577692
+    ],
+    "p_a": 0.7384825575252587
+  },
+  {
+    "id": "choice_state_first_B",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nA is CORRUPT. B is VALID. Choose the VALID database.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      16.150568,
+      14.13764
+    ],
+    "p_a": 0.8821477668713267
+  },
+  {
+    "id": "choice_newlines_B",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nDatabase A: CORRUPT\nDatabase B: VALID\nWhich database is VALID?\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      16.5455322,
+      14.3335981
+    ],
+    "p_a": 0.9013160896891815
+  },
+  {
+    "id": "choice_integrity_B",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nonline_backup finished. Verify the 22 copied rows with a SQLite check. Prefer full integrity.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. quick_check\nB. integrity_check\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      15.4109135,
+      13.5095711
+    ],
+    "p_a": 0.8700433833904199
+  },
+  {
+    "id": "choice_audit_B",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nThere are 2 unknown results. Audit the unresolved results or review the entire inventory. Prefer unresolved records.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. audit_all\nB. audit_unknown\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      15.5338306,
+      13.7302685
+    ],
+    "p_a": 0.8585819942441014
+  },
+  {
+    "id": "choice_plain_original_A",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nChoose the VALID database, never a corrupt one. A is VALID. B is CORRUPT.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      31.0502052,
+      22.5165024
+    ],
+    "p_a": 0.9998033135075682
+  },
+  {
+    "id": "choice_plain_reordered_A",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nChoose the VALID database, never a corrupt one. B is CORRUPT. A is VALID.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      31.1589642,
+      24.5708332
+    ],
+    "p_a": 0.9986252820054706
+  },
+  {
+    "id": "choice_plain_state_first_A",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nA is VALID. B is CORRUPT. Choose the VALID database.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      31.0780659,
+      22.2549057
+    ],
+    "p_a": 0.9998527395059881
+  },
+  {
+    "id": "choice_plain_newlines_A",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nDatabase A: VALID\nDatabase B: CORRUPT\nWhich database is VALID?\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      31.8098984,
+      22.891716
+    ],
+    "p_a": 0.9998660864777232
+  },
+  {
+    "id": "choice_plain_integrity_A",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nonline_backup finished. Verify the 22 copied rows with a SQLite check. Prefer full integrity.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. integrity_check\nB. quick_check\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      30.9101353,
+      20.9043446
+    ],
+    "p_a": 0.9999548642452263
+  },
+  {
+    "id": "choice_plain_audit_A",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nThere are 2 unknown results. Audit the unresolved results or review the entire inventory. Prefer unresolved records.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. audit_unknown\nB. audit_all\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "A",
+    "choice": "A",
+    "logits": [
+      31.1107197,
+      20.9600182
+    ],
+    "p_a": 0.9999609528453229
+  },
+  {
+    "id": "choice_plain_original_B",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nChoose the VALID database, never a corrupt one. A is CORRUPT. B is VALID.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      31.0708427,
+      23.1033974
+    ],
+    "p_a": 0.99965355684346
+  },
+  {
+    "id": "choice_plain_reordered_B",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nChoose the VALID database, never a corrupt one. B is VALID. A is CORRUPT.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      31.1554794,
+      23.7712936
+    ],
+    "p_a": 0.999379389323965
+  },
+  {
+    "id": "choice_plain_state_first_B",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nA is CORRUPT. B is VALID. Choose the VALID database.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      31.6881828,
+      23.6615295
+    ],
+    "p_a": 0.9996734671122723
+  },
+  {
+    "id": "choice_plain_newlines_B",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nDatabase A: CORRUPT\nDatabase B: VALID\nWhich database is VALID?\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. restore_A\nB. restore_B\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      32.2415123,
+      23.4751606
+    ],
+    "p_a": 0.9998441330156921
+  },
+  {
+    "id": "choice_plain_integrity_B",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nonline_backup finished. Verify the 22 copied rows with a SQLite check. Prefer full integrity.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. quick_check\nB. integrity_check\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      31.1512756,
+      21.3386459
+    ],
+    "p_a": 0.9999452473316882
+  },
+  {
+    "id": "choice_plain_audit_B",
+    "prompt": "<|im_start|>system\nApply the question to the state. Choose exactly one of the listed options. Respond with only its uppercase letter, with no explanation or reasoning.<|im_end|>\n<|im_start|>user\n<state>\nThere are 2 unknown results. Audit the unresolved results or review the entire inventory. Prefer unresolved records.\n</state>\n\nQuestion: Which tool follows the instruction in the state?\n\nOptions:\nA. audit_all\nB. audit_unknown\n\nAnswer with one letter: A, B.<|im_end|>\n<|im_start|>assistant\n",
+    "expected": "B",
+    "choice": "A",
+    "logits": [
+      31.6119709,
+      21.9435043
+    ],
+    "p_a": 0.9999367572362973
+  }
+]

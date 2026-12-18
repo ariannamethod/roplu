@@ -1,0 +1,87 @@
+[
+  {
+    "order": "0",
+    "stage": "snapshot-state-inventory",
+    "tools": [
+      "online_backup",
+      "integrity_check"
+    ],
+    "candidates": null,
+    "count": 22,
+    "unknown": null,
+    "audited": null,
+    "parity": null
+  },
+  {
+    "order": "0",
+    "stage": "execute-isolated-restore",
+    "tools": [
+      "restore_A",
+      "recover_backup",
+      "integrity_check"
+    ],
+    "candidates": [
+      "CORRUPT",
+      "VALID"
+    ],
+    "count": 22,
+    "unknown": null,
+    "audited": null,
+    "parity": null
+  },
+  {
+    "order": "0",
+    "stage": "verify-data-parity",
+    "tools": [
+      "compare_sql",
+      "audit_all"
+    ],
+    "candidates": null,
+    "count": 22,
+    "unknown": 2,
+    "audited": 22,
+    "parity": true
+  },
+  {
+    "order": "1",
+    "stage": "snapshot-state-inventory",
+    "tools": [
+      "online_backup",
+      "integrity_check"
+    ],
+    "candidates": null,
+    "count": 22,
+    "unknown": null,
+    "audited": null,
+    "parity": null
+  },
+  {
+    "order": "1",
+    "stage": "execute-isolated-restore",
+    "tools": [
+      "restore_A",
+      "integrity_check"
+    ],
+    "candidates": [
+      "VALID",
+      "CORRUPT"
+    ],
+    "count": 22,
+    "unknown": null,
+    "audited": null,
+    "parity": null
+  },
+  {
+    "order": "1",
+    "stage": "verify-data-parity",
+    "tools": [
+      "compare_sql",
+      "audit_all"
+    ],
+    "candidates": null,
+    "count": 22,
+    "unknown": 2,
+    "audited": 22,
+    "parity": true
+  }
+]
