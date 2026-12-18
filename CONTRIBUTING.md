@@ -9,7 +9,7 @@ recording an exit and removing the container.
 
 ## Run the checks
 
-Use Python 3.12+, Make and uv 0.11.3. From the repository root run
+Use Python 3.12+, Make and uv 0.14.0. From the repository root run
 
 ```sh
 make check

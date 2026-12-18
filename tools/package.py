@@ -72,6 +72,29 @@ def _extract(commit: str, source: Path) -> None:
         archive.extractall(source, filter="data")
 
 
+class _PaxMember(tarfile.TarInfo):
+    """Check raw headers before tarfile folds extensions into logical members."""
+
+    @classmethod
+    def frombuf(cls, buf: bytes, encoding: str, errors: str) -> "_PaxMember":
+        member = super().frombuf(buf, encoding, errors)
+        # Short names need no extended record. Both kinds use POSIX magic.
+        if buf[257:265] != tarfile.POSIX_MAGIC or member.type not in (
+            tarfile.REGTYPE,
+            tarfile.DIRTYPE,
+            tarfile.XHDTYPE,
+            tarfile.XGLTYPE,
+        ):
+            raise ValueError("Expected pax headers in the source distribution")
+        return member
+
+
+def _check_sdist(path: Path) -> None:
+    with tarfile.open(path, "r:gz", tarinfo=_PaxMember) as archive:
+        if not archive.getmembers():
+            raise ValueError("Empty source distribution")
+
+
 def _build(work: Path, commit: str, epoch: str) -> Path:
     source = work / "source"
     dist = work / "dist"
@@ -120,6 +143,7 @@ def _build(work: Path, commit: str, epoch: str) -> Path:
     files = sorted(dist.iterdir())
     if len(files) != 4 or any(f.is_symlink() or not f.is_file() for f in files):
         raise ValueError("Expected exactly four regular development artifacts")
+    _check_sdist(dist / f"{stem}.tar.gz")
     with (dist / "SHA256SUMS").open("x", encoding="utf-8") as manifest:
         for file in files:
             digest = hashlib.sha256(file.read_bytes()).hexdigest()

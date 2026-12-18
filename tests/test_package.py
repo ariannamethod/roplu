@@ -1,5 +1,6 @@
 """Exercise the packager without a live Git repository, uv, or any network."""
 
+import gzip
 import io
 import subprocess
 import sys
@@ -34,11 +35,19 @@ def snapshot(*, link: bool = False) -> bytes:
     return data.getvalue()
 
 
+def sdist(fmt: int = tarfile.PAX_FORMAT) -> bytes:
+    # A short POSIX entry followed by a long path needing an extension.
+    first = tarfile.TarInfo("roplu/PKG-INFO").tobuf(tarfile.PAX_FORMAT)
+    second = tarfile.TarInfo("roplu/" + "a" * 120).tobuf(fmt)
+    return gzip.compress(first + second + bytes(1024), mtime=0)
+
+
 class PackageTests(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.out = self.root / "new" / "dist"
         self.status = b""
+        self.sdist = sdist()
         self.tar = snapshot()
         self.head = COMMIT
         self.builds: list[Path] = []
@@ -82,7 +91,7 @@ class PackageTests(unittest.TestCase):
             self.builds.append(cwd)
             dist = Path(args[args.index("--out-dir") + 1])
             (dist / "roplu-1.0.dev1.whl").write_bytes(b"wheel")
-            (dist / "roplu-1.0.dev1.tar.gz").write_bytes(b"sdist")
+            (dist / "roplu-1.0.dev1.tar.gz").write_bytes(self.sdist)
         else:
             self.assertEqual(args[0], sys.executable)
             self.assertEqual(args[-2], "tools/sbom.py")
@@ -101,6 +110,20 @@ class PackageTests(unittest.TestCase):
             self.assertEqual((out / "roplu-1.0.dev1.cdx.json").read_bytes(), b"{}")
         self.assertEqual(len(set(self.builds)), 4)
         self.assertTrue(all(not path.exists() for path in self.builds))
+
+    def test_pax_extensions_preserve_the_builder_bytes(self) -> None:
+        package.package(self.out)
+        self.assertEqual((self.out / "roplu-1.0.dev1.tar.gz").read_bytes(), self.sdist)
+
+    def test_late_gnu_header_fails_before_hashing(self) -> None:
+        self.sdist = sdist(tarfile.GNU_FORMAT)
+        with patch.object(
+            package.hashlib, "sha256", wraps=package.hashlib.sha256
+        ) as hash_file:
+            with self.assertRaisesRegex(ValueError, "pax"):
+                package.package(self.out)
+            hash_file.assert_not_called()
+        self.assertFalse(self.out.exists())
 
     def test_rejects_unsafe_or_occupied_destinations_before_build(self) -> None:
         file = self.root / "keep"
