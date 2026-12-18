@@ -175,4 +175,4 @@ jobs:
   pypi-verify:
     if: github.repository == 'sipyourdrink-ltd/roplu'
     needs: [check, console, inventory]
-    uses: ./.github/workflows/pypi-publish.yml
+    uses: ./.github/workflows/pypi-verify.yml
