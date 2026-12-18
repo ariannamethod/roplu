@@ -59,7 +59,13 @@ def _parser() -> argparse.ArgumentParser:
         ("expire", "hold work on workers with stale heartbeats"),
         ("demo", "register a local slot and run the included test"),
     ):
-        commands.add_parser(name, help=description)
+        command = commands.add_parser(name, help=description)
+        if name == "advice":
+            command.add_argument(
+                "--summary",
+                action="store_true",
+                help="count blocked slots by reason without displaying worker, slot or attempt IDs",
+            )
     for name, description in (
         ("attempt", "show an execution record"),
         ("artifact", "read a verified result"),
@@ -159,6 +165,8 @@ def _result(args: argparse.Namespace, db: Database, cfg: Config) -> Any:
     if name == "events":
         return metrics.events(db, after=args.after)
     if name == "advice":
+        if args.summary:
+            return planning.capacity_summary(db, cfg.heartbeat_ttl_s)
         return planning.advice(db, cfg.heartbeat_ttl_s)
     if name == "pending":
         return restart.plan(db)
@@ -277,9 +285,10 @@ def _run(args: argparse.Namespace) -> int:
     if args.command == "fleet" and not (cfg.home / "state.sqlite3").is_file():
         raise fleet.FleetConflict("Initialize this home with roplu status first.")
     try:
-        db = Database(
-            cfg.home, initialize=args.command not in ("fleet", "bernstein-report")
+        existing_only = args.command in ("fleet", "bernstein-report") or (
+            args.command == "advice" and args.summary
         )
+        db = Database(cfg.home, initialize=not existing_only)
     except ValueError:
         raise RuntimeError("unsupported database") from None
     if args.command == "serve":

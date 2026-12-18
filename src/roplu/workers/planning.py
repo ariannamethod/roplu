@@ -1,5 +1,6 @@
 """Read-only inspection of local slots. Only reserve can admit an attempt."""
 
+from collections import Counter
 from typing import Any
 
 from roplu.workers import health
@@ -92,4 +93,23 @@ def advice(db: Database, ttl_s: int = 120) -> dict[str, Any]:
         "attempts": pending,
         "warnings": warnings,
         "recommendations": commands,
+    }
+
+
+def capacity_summary(db: Database, ttl_s: int = 120) -> dict[str, Any]:
+    """Count the first blocker per slot in a single local advice snapshot."""
+    report = advice(db, ttl_s)
+    reasons = Counter(item["reason"] for item in report["blocked"])
+    return {
+        "schema": "roplu.capacity-summary.v1",
+        "observation_only": True,
+        "generated_at": report["generated_at"],
+        "ttl_s": report["ttl_s"],
+        "drain": report["drain"],
+        "health_counts": report["health_counts"],
+        "total": report["total"],
+        "eligible": report["eligible"],
+        "blocked_by": dict(sorted(reasons.items())),
+        "pending_count": len(report["attempts"]),
+        "warnings": report["warnings"],
     }
