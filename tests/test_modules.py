@@ -52,6 +52,8 @@ def test_staged_worker_imports_from_its_own_archive(tmp_path):
         add_worker_files(bundle, PACKAGE)
     stream.seek(0)
     with tarfile.open(fileobj=stream) as bundle:
+        assert "roplu/execution/preflight.py" in bundle.getnames()
+        assert "roplu/execution/doctor.py" not in bundle.getnames()
         assert len(set(PEER_FILES)) == len(bundle.getmembers())
         assert {m.name for m in bundle} == {f"roplu/{p}" for p in PEER_FILES}
         assert all(m.isfile() and "provisioning" not in m.name for m in bundle)
