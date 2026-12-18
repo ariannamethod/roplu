@@ -9,12 +9,12 @@ from typing import Any
 
 from roplu import __version__, platforms
 from roplu.evidence import artifacts, records
-from roplu.execution import attempts, recovery, restart, runner, workload
+from roplu.execution import attempts, doctor, recovery, restart, runner, workload
 from roplu.integrations import bernstein
 from roplu.state import documents
 from roplu.workers import fleet, health, planning, peers, registry
 from roplu.api import metrics, views
-from roplu.state.config import IMAGE, Config, load_config
+from roplu.state.config import Config, load_config
 from roplu.state.db import Database
 from roplu.execution.docker import Docker
 from roplu.api.server import make_server
@@ -48,7 +48,7 @@ def _parser() -> argparse.ArgumentParser:
     for name, description in (
         ("version", "show the installed version"),
         ("validate", "check the configuration without opening a database"),
-        ("doctor", "check the local Docker engine and pinned image"),
+        ("doctor", "diagnose the local Docker engine and pinned image without changes"),
         ("status", "summarize capacity and current work"),
         ("nodes", "list registered nodes"),
         ("workers", "list workers and effective health"),
@@ -217,6 +217,17 @@ def _show(args: argparse.Namespace, data: Any) -> None:
     name = args.command
     if args.json:
         print(json.dumps(data, sort_keys=True, separators=(",", ":")))
+    elif name == "doctor":
+        print("Local Docker preflight", "ready" if data["ready"] else "not ready")
+        for check in data["checks"]:
+            print(f"[{check['status']}] {check['name']}: {check['message']}")
+            if check["next_step"]:
+                print(f"  Next: {check['next_step']}")
+        if data["platform"] is not None:
+            print("platform", data["platform"])
+        print(
+            "Admission and existing attempts are checked separately with advice and pending."
+        )
     elif name == "status":
         print(f"Roplu {__version__}  {data['generated_at']}")
         print(
@@ -269,11 +280,9 @@ def _run(args: argparse.Namespace) -> int:
         _show(args, {"valid": True})
         return 0
     if args.command == "doctor":
-        _show(
-            args,
-            {"backend": "docker", "image": IMAGE, "platform": _docker().preflight()},
-        )
-        return 0
+        report = doctor.inspect(Docker)
+        _show(args, report)
+        return 0 if report["ready"] else 3
     if args.command == "fleet" and not (cfg.home / "state.sqlite3").is_file():
         raise fleet.FleetConflict("Initialize this home with roplu status first.")
     try:

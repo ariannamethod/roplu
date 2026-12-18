@@ -6,6 +6,7 @@ from importlib.resources import files
 from typing import Any
 
 from roplu.execution.local_engine import LocalEngine
+from roplu.execution.preflight import PreflightError, PreflightTimeout
 from roplu.execution.workload import MAX_BYTES
 from roplu.state.config import AMD64_CONFIG, IMAGE
 
@@ -60,31 +61,42 @@ class Docker(LocalEngine):
         """Confirm the exact local image before occupying an execution slot."""
         self.verify()
         try:
-            platform = self.command(
-                "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", IMAGE
-            )
+            platform = self._image_metadata("{{.Os}}/{{.Architecture}}", IMAGE)
         except RuntimeError:
             try:
-                local = self.command(
-                    "image",
-                    "inspect",
-                    "--format",
-                    "{{.Os}}/{{.Architecture}} {{.Id}}",
-                    AMD64_CONFIG,
+                local = self._image_metadata(
+                    "{{.Os}}/{{.Architecture}} {{.Id}}", AMD64_CONFIG
                 )
             except RuntimeError:
                 local = ""
             if local != "linux/amd64 " + AMD64_CONFIG:
-                raise RuntimeError(
-                    f"cache the worker image first: docker pull {IMAGE}"
+                raise PreflightError(
+                    "worker_image_unverified",
+                    f"cache the worker image first: docker pull {IMAGE}",
                 ) from None
             self.verify()
             self._reference = AMD64_CONFIG
             return "linux/amd64"
         self._reference = IMAGE
         if platform not in {"linux/arm64", "linux/amd64"}:
-            raise RuntimeError("worker needs a Linux ARM64 or AMD64 image")
+            raise PreflightError(
+                "worker_image_platform_unsupported",
+                "worker needs a Linux ARM64 or AMD64 image",
+            )
         return platform
+
+    def _image_metadata(self, projection: str, reference: str) -> str:
+        try:
+            return self.command("image", "inspect", "--format", projection, reference)
+        except TimeoutError:
+            raise PreflightTimeout(
+                "worker_image_unverified",
+                "Worker image observation exceeded time limit",
+            ) from None
+        except UnicodeError:
+            raise PreflightError(
+                "worker_image_unverified", "Worker image observation unavailable"
+            ) from None
 
     def create(self, attempt_id: str, limits: dict[str, int | float]) -> str:
         name = _name(attempt_id)
