@@ -7,7 +7,7 @@
 
 # Self-hosted infrastructure for AI agents
 
-[Website](https://www.roplu.com/) · [Infrastructure](https://www.roplu.com/infrastructure/) · [Interactive cloud drill](https://demo.roplu.com/#cloud-drill) · [Install](docs/kit.md) · [Docs](https://www.roplu.com/docs/) · [Module map](docs/modules.md)
+[Website](https://www.roplu.com/) · [Install](#install-from-pypi) · [PyPI](https://pypi.org/project/roplu/) · [Offline kit](docs/kit.md) · [Infrastructure](https://www.roplu.com/infrastructure/) · [Interactive cloud drill](https://demo.roplu.com/#cloud-drill) · [Docs](https://www.roplu.com/docs/) · [Module map](docs/modules.md)
 
 Choose where an agent's work runs. Roplu can use a Docker host you control,
 attach to a trusted worker or provision a temporary VM for an approved task.
@@ -17,6 +17,28 @@ If you use Claude Code, [connect the read-only catalog](https://www.roplu.com/co
 for setup and recovery instructions. [Load the plugin](https://www.roplu.com/connect/#claude-plugin)
 to use `/roplu:setup` or `/roplu:recover`. You run the commands. The catalog
 cannot inspect your machines or start a job.
+
+## Install from PyPI
+
+The published controller is available as [`roplu` on PyPI](https://pypi.org/project/roplu/0.3.0/).
+Use Python 3.12 or newer on macOS or Linux. From a new directory, create an
+isolated environment and install the released version:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install "roplu==0.3.0"
+.venv/bin/roplu version
+```
+
+The package includes the controller CLI, local dashboard and worker script.
+Running the local worker also requires Docker and the
+[pinned image](docs/install.md#run-the-included-test). Provider provisioning
+helpers require the [full reviewed source checkout](docs/providers.md).
+
+Use the [0.3.0 documentation](https://github.com/sipyourdrink-ltd/roplu/tree/v0.3.0/docs)
+for this package. For offline installation, download the verified
+[kit from GitHub Releases](https://github.com/sipyourdrink-ltd/roplu/releases/tag/v0.3.0).
+The [Quick start](#quick-start) below builds the current source checkout.
 
 ## Plan, run and verify
 
