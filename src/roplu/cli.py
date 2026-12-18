@@ -11,6 +11,8 @@ from roplu import __version__, platforms
 from roplu.evidence import artifacts, records
 from roplu.execution import attempts, recovery, restart, runner, workload
 from roplu.integrations import bernstein
+from roplu.integrations.exporters import JUnitExporter
+from roplu.integrations.extensions import export_record
 from roplu.state import documents
 from roplu.workers import fleet, health, planning, peers, registry
 from roplu.api import metrics, views
@@ -62,6 +64,10 @@ def _parser() -> argparse.ArgumentParser:
         commands.add_parser(name, help=description)
     for name, description in (
         ("attempt", "show an execution record"),
+        (
+            "junit-report",
+            "report an existing attempt as JUnit XML with its lifecycle status",
+        ),
         ("artifact", "read a verified result"),
         ("withdraw", "release an unstarted attempt after verifying non-execution"),
         ("cancel", "request cancellation"),
@@ -149,7 +155,7 @@ def _result(args: argparse.Namespace, db: Database, cfg: Config) -> Any:
     if name in ("status", "nodes", "workers", "resources", "attempts"):
         overview = views.overview(db, cfg.heartbeat_ttl_s)
         return overview if name == "status" else overview[name]
-    if name == "attempt":
+    if name in ("attempt", "junit-report"):
         return records.attempt_record(db, args.id)
     if name == "artifact":
         try:
@@ -215,7 +221,9 @@ def _table(name: str, rows: list[dict[str, Any]]) -> None:
 
 def _show(args: argparse.Namespace, data: Any) -> None:
     name = args.command
-    if args.json:
+    if name == "junit-report":
+        sys.stdout.write(export_record(data, JUnitExporter()).decode("utf-8"))
+    elif args.json:
         print(json.dumps(data, sort_keys=True, separators=(",", ":")))
     elif name == "status":
         print(f"Roplu {__version__}  {data['generated_at']}")
@@ -261,6 +269,8 @@ def _serve(args: argparse.Namespace, db: Database, cfg: Config) -> None:
 
 
 def _run(args: argparse.Namespace) -> int:
+    if args.command == "junit-report" and args.json:
+        raise ValueError("junit-report always writes XML")
     if args.command == "version":
         _show(args, {"version": __version__})
         return 0
@@ -278,7 +288,9 @@ def _run(args: argparse.Namespace) -> int:
         raise fleet.FleetConflict("Initialize this home with roplu status first.")
     try:
         db = Database(
-            cfg.home, initialize=args.command not in ("fleet", "bernstein-report")
+            cfg.home,
+            initialize=args.command
+            not in ("fleet", "bernstein-report", "junit-report"),
         )
     except ValueError:
         raise RuntimeError("unsupported database") from None
@@ -287,14 +299,18 @@ def _run(args: argparse.Namespace) -> int:
         return 0
     result = _result(args, db, cfg)
     _show(args, result)
+    if args.command == "junit-report":
+        result = result["attempt"]
     if (
         args.command == "inventory"
         and args.action == "refresh"
         and result.get("reason")
     ):
         return 3
-    if args.command in _EXECUTION or (
-        args.command == "peer" and args.action in ("run", "recover")
+    if (
+        args.command in _EXECUTION
+        or args.command == "junit-report"
+        or (args.command == "peer" and args.action in ("run", "recover"))
     ):
         if result["phase"] != "RELEASED":
             return 3
@@ -315,6 +331,8 @@ def main(argv: list[str] | None = None) -> int:
         code, message = 2, "Requested identifier or artifact not found."
     except ValueError:
         code, message = 2, "Invalid configuration, input or admission request."
+        if args.command == "junit-report":
+            message = "Use junit-report without --json and check the execution record and artifact."
         if args.command == "bernstein-report":
             message = (
                 "Check the Bernstein version, in-progress task and execution record."
