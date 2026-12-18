@@ -2,15 +2,20 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.repository == 'sipyourdrink-ltd/roplu'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -79,7 +84,7 @@ jobs:
           make test
 
   console:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.repository == 'sipyourdrink-ltd/roplu'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -106,7 +111,7 @@ jobs:
           done
 
   inventory:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.repository == 'sipyourdrink-ltd/roplu'
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     steps:

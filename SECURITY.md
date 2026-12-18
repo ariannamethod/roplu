@@ -5,6 +5,19 @@ have reviewed and are willing to execute. A test is executable JavaScript
 even when it passes every filename and size check. Keep untrusted pull
 requests and workloads from other tenants off this host.
 
+## Hosted pull request checks
+
+The upstream `CI` workflow accepts pull requests, including those from forks,
+on fresh GitHub-hosted Ubuntu 24.04 runners. Its token has `contents: read`
+only, checkout does not persist credentials, and the jobs receive no repository
+secrets, operator state or cloud account credentials. Setup downloads public
+dependencies and tool archives. Checks use local fixtures, disposable local
+Docker containers, browser tests and mocked provider plans.
+
+This hosted CI path does not authorize running unreviewed pull requests on an
+operator controller or paired host. The operator trust rules above still apply
+to those machines.
+
 ## Paired hosts
 
 Keep the controller database, backups, SSH configuration and remote account
