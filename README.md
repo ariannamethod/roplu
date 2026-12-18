@@ -71,10 +71,12 @@ on the local controller, use **Recovery** instead.
 
 ## Quick start
 
-For 0.2.0, use the verified release files and check the digest. Roplu does not distribute this release through PyPI or npm.
+For [packaged releases](https://github.com/sipyourdrink-ltd/roplu/releases),
+download the verified files from GitHub and check the digest. The commands
+below build and install the version in your checkout.
 
 Use one trusted POSIX shell in the checkout root on local disk. Install
-Python 3.12+ with SQLite, uv 0.11.3 and the Docker CLI. Select a local
+Python 3.12+ as `python3` with SQLite, uv 0.11.3 and the Docker CLI. Select a local
 Docker Engine over a Unix socket and [cache the pinned Node image](docs/install.md#run-the-included-test).
 Roplu never pulls images automatically.
 
@@ -83,14 +85,16 @@ The source build below uses the network for uncached build dependencies. Keep th
 recovery. Stop if a command fails.
 
 ```sh
+set -eu
 umask 077
 mkdir -p "$PWD/.roplu"
 root=$(mktemp -d "$PWD/.roplu/quickstart.XXXXXXXX")
 printf 'Controller and state in %s\n' "$root"
-uv build --wheel --out-dir "$root"
+uv build --wheel --python python3 --out-dir "$root"
 uv venv --offline --python python3 "$root/controller"
 py="$root/controller/bin/python"
-uv pip install --offline --python "$py" "$root/roplu-0.2.0-py3-none-any.whl"
+wheel="$root/roplu-$(uv version --short)-py3-none-any.whl"
+uv pip install --offline --python "$py" "$wheel"
 roplu_demo() { "$root/controller/bin/roplu" --home "$root/state" "$@"; }
 roplu_demo doctor
 ```
@@ -110,6 +114,18 @@ roplu_demo status
 
 Expect one free slot. The [full walkthrough](docs/demo.md) also checks the
 event history and the SHA-256 digest of the stored result.
+
+## Local operator commands
+
+| Task | Command | What it verifies |
+| --- | --- | --- |
+| Find a first-run prerequisite failure | [`roplu --json doctor`](docs/doctor.md) | Docker CLI, local endpoint, engine and pinned image. A prerequisite check does not establish slot eligibility or a workload result. |
+| Use an available slot from a reviewed list | [`roplu run-any examples/workload --resource slot-a --resource slot-b --task test-capacity`](docs/run-any.md) | The first eligible candidate is reserved atomically. There is no retry on another slot after reservation. |
+| Report an existing attempt to CI | [`roplu junit-report ATTEMPT > result.xml`](docs/ci-reports.md) | One verified execution summary. Only verified success with completed cleanup returns exit status zero. |
+
+Use `--home` to select the same controller state for the run and its report.
+The [CI guide](docs/ci-reports.md) includes GitLab and Jenkins examples for
+trusted runners. Reporting does not execute or reconcile a workload.
 
 ## Read the execution record
 

@@ -1,0 +1,32 @@
+name: Verify PyPI distributions
+
+on: workflow_call
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: roplu-distributions-${{ github.sha }}
+          path: verified
+          digest-mismatch: error
+      - name: Recheck the exact CI distributions
+        run: |
+          set -euo pipefail
+          python3.12 -B tools/verify_dist.py verified/dist
+          (cd verified/kit && sha256sum --strict --check SHA256SUMS)
+          python3.12 -m venv "$RUNNER_TEMP/twine"
+          "$RUNNER_TEMP/twine/bin/python" -m pip install twine==7.0.0
+          "$RUNNER_TEMP/twine/bin/python" -m twine check --strict verified/dist/*.whl verified/dist/*.tar.gz
+          {
+            printf '## Verified Python distributions · %s\n\n' "$GITHUB_SHA"
+            sed 's/^/    /' verified/dist/SHA256SUMS
+          } >> "$GITHUB_STEP_SUMMARY"

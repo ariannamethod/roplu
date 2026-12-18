@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 · Local operator workflows
+
+- Choose the first eligible local slot from an explicit ordered list with `run-any`. Selection and reservation share one transaction. Once a slot is reserved, an uncertain dispatch keeps its original attempt; the command does not try the next slot.
+- Export one verified attempt as a JUnit summary with `junit-report`. CI receives a nonzero exit status for failed work, unknown outcomes or incomplete cleanup. The report contains one execution summary, not invented per-test results.
+- Diagnose first-use prerequisites with `doctor`: Docker CLI, local endpoint, engine identity and the pinned image. Structured findings identify failed and untested prerequisites without changing Docker or controller state.
+
+## 0.2.1 · Offline receipt verification
+
+- Accept Bernstein 4.0.4 task reports and verify the referenced artifact receipts offline.
+- Verify Linux AMD64 Terraform and OpenTofu provider packages against their unpacked hashes in CI.
+
 ## 0.2.0 · Recovery across clouds
 
 ### Execution profiles

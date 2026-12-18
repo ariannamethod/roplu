@@ -2,15 +2,20 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.repository == 'sipyourdrink-ltd/roplu'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -45,22 +50,32 @@ jobs:
       - name: Exercise the offline installer and local read API
         run: python3 tools/check_install.py
       - name: Assemble and verify local archives
+        id: distributions
         run: |
+          set -eu
           output=$(mktemp -d "$RUNNER_TEMP/roplu.XXXXXXXX")
-          python3 tools/package.py "$output"
-          python3 tools/verify_dist.py "$output"
+          mkdir "$output/dist"
+          python3 tools/package.py "$output/dist"
+          python3 tools/verify_dist.py "$output/dist"
+          echo "path=$output" >> "$GITHUB_OUTPUT"
       - name: Reproduce the offline installer and verify its nested payload
+        env:
+          RELEASE_DIR: ${{ steps.distributions.outputs.path }}
         run: |
           set -eu
           scratch=$(mktemp -d "$RUNNER_TEMP/kit.XXXXXXXX")
+          version=$(python3.12 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          kit="roplu-$version-kit"
+          wheel="$RELEASE_DIR/dist/roplu-$version-py3-none-any.whl"
           for copy in first second; do
-            python3 -I -B tools/build_kit.py dist/roplu-0.2.0-py3-none-any.whl "$scratch/$copy"
+            python3 -I -B tools/build_kit.py "$wheel" "$scratch/$copy"
             (cd "$scratch/$copy" && sha256sum -c SHA256SUMS)
           done
           cmp "$scratch/first/SHA256SUMS" "$scratch/second/SHA256SUMS"
+          cp -R "$scratch/first" "$RELEASE_DIR/kit"
           cd "$scratch/first"
-          unzip -q roplu-0.2.0-kit.zip
-          cd roplu-0.2.0-kit
+          unzip -q "$kit.zip"
+          cd "$kit"
           ./roplu-kit verify
           ./roplu-kit --root "$scratch/preview" install
           ./roplu-kit --root "$scratch/preview" status
@@ -77,9 +92,17 @@ jobs:
           docker pull --platform linux/amd64 "$image"
           docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}' | grep -x linux/amd64
           make test
+      - name: Run the README Quick start against the local worker
+        run: python3.12 tools/check_quickstart.py
+      - name: Upload verified distribution files
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: roplu-distributions-${{ github.sha }}
+          path: ${{ steps.distributions.outputs.path }}
+          if-no-files-found: error
 
   console:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.repository == 'sipyourdrink-ltd/roplu'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -106,7 +129,7 @@ jobs:
           done
 
   inventory:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.repository == 'sipyourdrink-ltd/roplu'
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     steps:
@@ -148,3 +171,8 @@ jobs:
       - name: Validate four cloud recipes and run their mocked plans
         run: |
           PATH="$INVENTORY_DIR/bin:/usr/bin:/bin" python3.12 -I -B deployment/cloud/tests/check.py --download
+
+  pypi-verify:
+    if: github.repository == 'sipyourdrink-ltd/roplu'
+    needs: [check, console, inventory]
+    uses: ./.github/workflows/pypi-verify.yml

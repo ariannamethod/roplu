@@ -44,10 +44,9 @@ def _check_worker(
         raise ValueError("stale or future heartbeat")
 
 
-def reserve(
+def _request(
     db: Database,
     task_id: str,
-    resource_id: str,
     input_revision: str,
     image: str,
     limits: dict[str, int | float],
@@ -55,10 +54,9 @@ def reserve(
     *,
     ttl_s: int = 120,
     operation_id: str | None = None,
-) -> str:
-    """Return the attempt ID only after both reservation and event commit."""
+) -> tuple[Config, str]:
+    """Validate the immutable request before opening its writer transaction."""
     _validate_id(task_id)
-    _validate_id(resource_id)
     if not isinstance(input_revision, str) or not re.fullmatch(
         r"(?:[0-9a-f]{40}|(?:sha256:)?[0-9a-f]{64})", input_revision
     ):
@@ -81,44 +79,95 @@ def reserve(
     ):
         raise ValueError("expected integer timeout, memory and process limits")
     config = Config(db.home, timeout, memory, limits["cpus"], pids, ttl_s)
-    # Legacy reservations may store a SHA-256 digest without its algorithm.
-    bare = input_revision.removeprefix("sha256:")
-    alternate = f"sha256:{bare}" if len(bare) == 64 else bare
     if operation_id is not None and not re.fullmatch(r"[0-9a-f]{32}", operation_id):
         raise ValueError("invalid operation identifier")
     attempt_id = operation_id if operation_id is not None else uuid4().hex
+    return config, attempt_id
+
+
+def _reserve(
+    conn: sqlite3.Connection,
+    task_id: str,
+    resource_id: str,
+    input_revision: str,
+    image: str,
+    config: Config,
+    daemon_id: str,
+    attempt_id: str,
+    now: str,
+) -> None:
+    """Persist one validated request inside the caller's writer transaction."""
+    _check_worker(conn, resource_id, now, config.heartbeat_ttl_s)
+    # Legacy reservations may store a SHA-256 digest without its algorithm.
+    bare = input_revision.removeprefix("sha256:")
+    alternate = f"sha256:{bare}" if len(bare) == 64 else bare
+    if conn.execute(
+        """SELECT 1 FROM attempts WHERE task_id = ? AND input_revision IN (?, ?)
+           AND phase <> 'RELEASED' AND resource_id <> ?""",
+        (task_id, bare, alternate, resource_id),
+    ).fetchone():
+        raise ValueError("task and input already active on another resource")
+    inserted = conn.execute(
+        """INSERT INTO attempts
+           (id, task_id, resource_id, phase, created_at, updated_at,
+            input_revision, image, limits, daemon_id)
+           VALUES (?, ?, ?, 'RESERVED', ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(resource_id) WHERE phase <> 'RELEASED' DO NOTHING""",
+        (
+            attempt_id,
+            task_id,
+            resource_id,
+            now,
+            now,
+            input_revision,
+            image,
+            json.dumps(config.limits(), sort_keys=True),
+            daemon_id,
+        ),
+    )
+    if not inserted.rowcount:
+        raise ValueError("resource already reserved")
+    conn.execute(
+        """INSERT INTO events(attempt_id, kind, at, detail)
+           VALUES (?, 'RESERVED', ?, '{}')""",
+        (attempt_id, now),
+    )
+
+
+def reserve(
+    db: Database,
+    task_id: str,
+    resource_id: str,
+    input_revision: str,
+    image: str,
+    limits: dict[str, int | float],
+    daemon_id: str,
+    *,
+    ttl_s: int = 120,
+    operation_id: str | None = None,
+) -> str:
+    """Return the attempt ID only after both reservation and event commit."""
+    _validate_id(resource_id)
+    config, attempt_id = _request(
+        db,
+        task_id,
+        input_revision,
+        image,
+        limits,
+        daemon_id,
+        ttl_s=ttl_s,
+        operation_id=operation_id,
+    )
     with db.write() as conn:
-        now = utcnow()
-        _check_worker(conn, resource_id, now, config.heartbeat_ttl_s)
-        if conn.execute(
-            """SELECT 1 FROM attempts WHERE task_id = ? AND input_revision IN (?, ?)
-               AND phase <> 'RELEASED' AND resource_id <> ?""",
-            (task_id, bare, alternate, resource_id),
-        ).fetchone():
-            raise ValueError("task and input already active on another resource")
-        inserted = conn.execute(
-            """INSERT INTO attempts
-               (id, task_id, resource_id, phase, created_at, updated_at,
-                input_revision, image, limits, daemon_id)
-               VALUES (?, ?, ?, 'RESERVED', ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(resource_id) WHERE phase <> 'RELEASED' DO NOTHING""",
-            (
-                attempt_id,
-                task_id,
-                resource_id,
-                now,
-                now,
-                input_revision,
-                image,
-                json.dumps(config.limits(), sort_keys=True),
-                daemon_id,
-            ),
-        )
-        if not inserted.rowcount:
-            raise ValueError("resource already reserved")
-        conn.execute(
-            """INSERT INTO events(attempt_id, kind, at, detail)
-               VALUES (?, 'RESERVED', ?, '{}')""",
-            (attempt_id, now),
+        _reserve(
+            conn,
+            task_id,
+            resource_id,
+            input_revision,
+            image,
+            config,
+            daemon_id,
+            attempt_id,
+            utcnow(),
         )
     return attempt_id
