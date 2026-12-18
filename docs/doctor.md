@@ -30,8 +30,10 @@ offline AMD64 image fallback remains supported.
 `PASS` records a confirmed prerequisite. `FAIL` records a known blocker, such
 as an unsupported remote endpoint. `UNKNOWN` means the observation could not
 be confirmed. `SKIP` means no usable result is reported because an earlier
-prerequisite was not confirmed. If the engine changes after an image probe,
-the image result is discarded.
+prerequisite was not confirmed. An engine identity change observed during
+preflight invalidates the image finding. The normal cached-image path checks
+identity before image inspection; the offline AMD64 fallback also rechecks
+it afterwards.
 
 An image inspection error does **not** establish that the image is absent.
 It can also mean that Docker became unavailable or the inspection failed.
