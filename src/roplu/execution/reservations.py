@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from roplu.state.config import IMAGE, Config
 from roplu.state.db import Database, is_drained, utcnow
-from roplu.workers.registry import _validate_id
+from roplu.workers.registry import _validate_id, register_in
 
 
 def _check_worker(
@@ -145,9 +145,12 @@ def reserve(
     *,
     ttl_s: int = 120,
     operation_id: str | None = None,
+    register_worker: tuple[str, str] | None = None,
 ) -> str:
-    """Return the attempt ID only after both reservation and event commit."""
+    """Commit optional slot registration, reservation and event together."""
     _validate_id(resource_id)
+    if register_worker is not None and not isinstance(register_worker, tuple):
+        raise ValueError("expected a (node_id, worker_id) tuple")
     config, attempt_id = _request(
         db,
         task_id,
@@ -159,6 +162,9 @@ def reserve(
         operation_id=operation_id,
     )
     with db.write() as conn:
+        if register_worker is not None:
+            node_id, worker_id = register_worker
+            register_in(conn, node_id, worker_id, resource_id)
         _reserve(
             conn,
             task_id,

@@ -62,6 +62,12 @@ held, run `"$cli" --home "$state" pending`, restore local Docker access and
 use `"$cli" --home "$state" reconcile ID` with the reported attempt ID.
 Keep the state until every attempt is released.
 
+On first use, `demo` registers `worker-1` and `slot-1` when it reserves the
+slot. Repeating `demo` preserves the worker's last heartbeat. If the worker
+is lost or its heartbeat has expired, check its health before running
+`"$cli" --home "$state" heartbeat worker-1`. Review any
+[held attempts](operations.md) separately.
+
 ## Remove this demo
 
 Stop any local dashboard and controller commands. Verify that all attempts

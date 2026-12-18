@@ -49,6 +49,49 @@ class OperatorDefaults(unittest.TestCase):
         status = self.command("status")
         self.assertTrue(status["drain"])
         self.assertEqual(status["counts"]["attempts"], 0)
+        self.assertEqual(status["resources"], [])
+
+    def test_demo_waits_for_preflight_before_registering(self) -> None:
+        with patch.object(
+            self.engine, "preflight", create=True, side_effect=RuntimeError
+        ):
+            self.command("demo", code=3)
+        status = self.command("status")
+        self.assertEqual(status["workers"], [])
+        self.assertEqual(status["resources"], [])
+        self.assertEqual(status["attempts"], [])
+
+    def test_demo_cannot_restore_a_lost_worker(self) -> None:
+        for slot in ("slot-1", "slot-2"):
+            self.command("register", "local", "worker-1", slot)
+        self.command("lost", "worker-1")
+        before = self.command("workers")
+        with patch.object(cli, "Docker", side_effect=RuntimeError):
+            self.command("demo", code=3)
+        self.assertEqual(self.command("workers"), before)
+        self.assertEqual(self.command("advice", "--summary")["eligible"], 0)
+
+        # A working engine alone cannot confirm worker recovery.
+        self.command("demo", code=2)
+        self.assertEqual(self.command("workers"), before)
+        self.assertEqual(self.command("attempts"), [])
+        self.assertEqual(self.engine.calls, [])
+        self.command("heartbeat", "worker-1")
+        self.assertEqual(self.command("demo")["outcome"], "SUCCEEDED")
+        self.assertEqual(self.command("advice", "--summary")["eligible"], 2)
+
+    def test_demo_cannot_add_a_slot_to_a_stale_worker(self) -> None:
+        with patch(
+            "roplu.workers.registry.utcnow", return_value="2000-01-01T00:00:00Z"
+        ):
+            self.command("register", "local", "worker-1", "slot-2")
+        before = self.command("status")
+        self.assertEqual(before["workers"][0]["effective_health"], "STALE")
+        self.command("demo", code=2)
+        after = self.command("status")
+        self.assertEqual(after["workers"], before["workers"])
+        self.assertEqual(after["resources"], before["resources"])
+        self.assertEqual(after["attempts"], [])
 
     def test_run_passes_only_top_level_sources_and_returns_metadata(self) -> None:
         source = self.root / "sample"
