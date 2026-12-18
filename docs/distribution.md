@@ -29,6 +29,17 @@ Expect no differences. Check tool versions, source revision, timestamps and
 platform before investigating any drift. Successful local reproduction is
 evidence for this toolchain only.
 
+## CI artifacts
+
+The CI check job attaches `roplu-distributions-<commit-sha>` after its checks
+pass. It contains `dist/` and `kit/` with a separate `SHA256SUMS` in each
+directory. Use the artifact from a successful run for the exact source commit
+and verify both manifests before extracting or installing files.
+
+CI also downloads its own verified artifact and checks Python distribution
+metadata with `twine check --strict`. This check uses read permissions and
+produces a job summary for the exact source commit.
+
 ## Contents and scope
 
 | File | Purpose |

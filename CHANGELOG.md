@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 · Offline receipt verification
+
+- Accept Bernstein 4.0.4 task reports and verify the referenced artifact receipts offline.
+- Verify Linux AMD64 Terraform and OpenTofu provider packages against their unpacked hashes in CI.
+
 ## 0.2.0 · Recovery across clouds
 
 ### Execution profiles

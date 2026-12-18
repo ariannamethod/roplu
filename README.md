@@ -71,10 +71,12 @@ on the local controller, use **Recovery** instead.
 
 ## Quick start
 
-For 0.2.0, use the verified release files and check the digest. Roplu does not distribute this release through PyPI or npm.
+For the published [0.2.0 release](https://github.com/sipyourdrink-ltd/roplu/releases/tag/v0.2.0),
+download the verified files from GitHub and check the digest. The commands
+below build and install the version in your checkout.
 
 Use one trusted POSIX shell in the checkout root on local disk. Install
-Python 3.12+ with SQLite, uv 0.11.3 and the Docker CLI. Select a local
+Python 3.12+ as `python3` with SQLite, uv 0.11.3 and the Docker CLI. Select a local
 Docker Engine over a Unix socket and [cache the pinned Node image](docs/install.md#run-the-included-test).
 Roplu never pulls images automatically.
 
@@ -83,14 +85,16 @@ The source build below uses the network for uncached build dependencies. Keep th
 recovery. Stop if a command fails.
 
 ```sh
+set -eu
 umask 077
 mkdir -p "$PWD/.roplu"
 root=$(mktemp -d "$PWD/.roplu/quickstart.XXXXXXXX")
 printf 'Controller and state in %s\n' "$root"
-uv build --wheel --out-dir "$root"
+uv build --wheel --python python3 --out-dir "$root"
 uv venv --offline --python python3 "$root/controller"
 py="$root/controller/bin/python"
-uv pip install --offline --python "$py" "$root/roplu-0.2.0-py3-none-any.whl"
+wheel="$root/roplu-$(uv version --short)-py3-none-any.whl"
+uv pip install --offline --python "$py" "$wheel"
 roplu_demo() { "$root/controller/bin/roplu" --home "$root/state" "$@"; }
 roplu_demo doctor
 ```

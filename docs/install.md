@@ -19,12 +19,12 @@ directory for this walkthrough.
 set -eu
 umask 077
 uv --version
-uv build --offline
-wheel=dist/roplu-0.2.0-py3-none-any.whl
-digest=$(python3 -I -c 'import hashlib, pathlib, sys
-print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$wheel")
 root="$PWD/.roplu-demo"
 mkdir "$root"
+uv build --offline --out-dir "$root/dist"
+wheel="$root/dist/roplu-$(uv version --short)-py3-none-any.whl"
+digest=$(python3 -I -c 'import hashlib, pathlib, sys
+print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$wheel")
 sh deployment/install.sh "$wheel" "$digest" "$root/controller"
 cli="$root/controller/bin/roplu"
 state="$root/state"
@@ -66,12 +66,13 @@ Keep the state until every attempt is released.
 
 Stop any local dashboard and controller commands. Verify that all attempts
 are released and that you can discard the demo history and artifacts. From
-the same checkout, remove only the directories created above. Omit the
-second and third lines to retain state, including when replacing a failed
-installation. The Docker cache stays intact.
+the same checkout, remove only the directories created above. Keep
+`state` to retain the demo history or `dist` to keep the build artifacts.
+Run the final `rmdir` only after removing all three directories.
 
 ```sh
 rm -rf "$PWD/.roplu-demo/controller"
 rm -rf "$PWD/.roplu-demo/state"
+rm -rf "$PWD/.roplu-demo/dist"
 rmdir "$PWD/.roplu-demo"
 ```

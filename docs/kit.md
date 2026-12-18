@@ -1,4 +1,4 @@
-# Roplu 0.2.0 offline kit
+# Roplu 0.2.1 offline kit
 
 Install the controller on one trusted Mac or Linux host. Use a normal account,
 Python 3.12+ with SQLite, venv and ensurepip, and a local disk with file locks.
@@ -14,17 +14,21 @@ The kit does not include the Bernstein helper, cloud clients or model files.
 
 ## Verify
 
-Save `roplu-0.2.0-kit.zip` and the **outer** `SHA256SUMS` in a new directory.
-Open a terminal there. The GitHub release lists other files in the same
-manifest. You only need the kit ZIP. On macOS or Linux, use Python 3.12+
-to check its exact entry before extracting anything.
+For the published [0.2.0 release](https://github.com/sipyourdrink-ltd/roplu/releases/tag/v0.2.0),
+follow the [0.2.0 kit guide](https://github.com/sipyourdrink-ltd/roplu/blob/v0.2.0/docs/kit.md).
+
+For this 0.2.1 kit, use a successful [CI run](https://github.com/sipyourdrink-ltd/roplu/actions/workflows/ci.yml)
+for the exact source commit you intend to install. In its `roplu-distributions-<commit-sha>`
+artifact, find `roplu-0.2.1-kit.zip` and the **outer** `SHA256SUMS` under `kit/`.
+Save those two files in a new directory and open a terminal there. On macOS
+or Linux, use Python 3.12+ to check the exact entry before extracting the kit.
 
 ```sh
 python3 -I - <<'PY'
 import hashlib
 from pathlib import Path
 
-kit = Path("roplu-0.2.0-kit.zip")
+kit = Path("roplu-0.2.1-kit.zip")
 lines = Path("SHA256SUMS").read_text(encoding="ascii").splitlines()
 entries = [line for line in lines if line.split()[-1:] == [kit.name]]
 with kit.open("rb") as stream:
@@ -36,15 +40,15 @@ print(digest)
 PY
 ```
 
-Expect `roplu-0.2.0-kit.zip: OK`. Compare the printed SHA-256 with the
+Expect `roplu-0.2.1-kit.zip: OK`. Compare the printed SHA-256 with the
 digest obtained independently from your trusted release record. A checksum
 from the same download only checks consistency. Stop on any error, mismatch
 or unexpected filename. After both checks, extract into an unused directory
 and check the payload.
 
 ```sh
-unzip roplu-0.2.0-kit.zip
-cd roplu-0.2.0-kit
+unzip roplu-0.2.1-kit.zip
+cd roplu-0.2.1-kit
 ./roplu-kit verify
 ```
 
@@ -73,7 +77,7 @@ ADMIN="$ROOT/app/bin/roplu-admin"
 
 The installer creates an isolated environment in `app`, checks the installed
 CLI against the new SQLite database and records the managed files. Expect
-`self-test passed`, the paths, version 0.2.0 and zero slots and attempts.
+`self-test passed`, the paths, version 0.2.1 and zero slots and attempts.
 Keep state, backups and the installation receipt private. Always pass
 `--home "$STATE"` when using the CLI. The example TOML has another default.
 
