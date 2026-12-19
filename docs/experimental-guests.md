@@ -77,3 +77,38 @@ a completed guardian report. Check the JSON status even when the process exits
 zero. These checks assume a trusted controller and local files. They cannot
 authenticate a forged record. The caller owns retention of these per-attempt
 logs and artifacts.
+
+## Run the included diagnostics
+
+Use a reviewed Roplu checkout whose commit is available from the URL below.
+Allow that exact URL in `MACOS_RUN_ALLOWED_REPOS`. Set `HARNESS` and `CONFIG`
+as above on the Linux dispatcher. Each command starts a separate attempt.
+Run them individually and inspect each receipt before continuing.
+
+```sh
+umask 077
+REPO=https://github.com/sipyourdrink-ltd/roplu.git
+COMMIT=$(git rev-parse HEAD)
+ATTEMPTS=$(mktemp -d "$HOME/roplu-guest.XXXXXXXX")
+diagnose_guest() {
+  fixture=$1
+  shift
+  PYTHONPATH=src python3 tools/run_experimental_guest.py run \
+    --attempt "$ATTEMPTS/$fixture" --harness "$HARNESS" --config "$CONFIG" \
+    --repo "$REPO" --ref "$COMMIT" --script "examples/experimental-guest/$fixture.sh" \
+    --deadline 3600 "$@"
+}
+
+diagnose_guest smoke --timeout 60 --artifact smoke-output
+diagnose_guest fail --timeout 60
+diagnose_guest timeout --timeout 2
+```
+
+| Fixture | Expected receipt | Check |
+| --- | --- | --- |
+| `smoke` | `ok`, exit 0 | `smoke-output/facts.txt` records Darwin, tool versions and the full commit SHA. Xcode is optional. |
+| `fail` | `test_failed`, exit 42 | Both stdout and stderr contain the intentional failure message. |
+| `timeout` | `timeout`, exit 124 | The test exit code is null. The fixture leaves a child ignoring TERM for the watchdog to stop. |
+
+All three require `held=false`, `cleanup_confirmed=true` and a `resolved_sha`
+matching `COMMIT`. These are expected results. Live macOS execution remains unverified.
