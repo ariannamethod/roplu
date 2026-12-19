@@ -12,6 +12,7 @@ Start with a task. The links below point to the code that owns the decision.
 | Check transferred evidence without the controller | [Verification](../src/roplu/evidence/verification.py) → [records](../src/roplu/evidence/records.py) and exact artifact bytes | [Worked example](demo.md#verify-the-record-and-artifact). Keep the original attempt ID separately. |
 | Add a provider | [Inventory keys](../src/roplu/platforms.py) → [driver selection](../src/roplu/providers.py) → [drivers](../src/roplu/provisioning/drivers/) | [Coverage by mode](providers.md). Keep inventory and provisioning separate. |
 | Trace a guest agent | [Plan](../src/roplu/provisioning/guest.py) → [guest](../src/roplu/provisioning/guest_agent.py) → [receipt](../src/roplu/provisioning/output.py) | [Guest agent guide](guest-agent.md) |
+| Inspect a local macOS guest attempt | [Experimental guest bridge](../src/roplu/experimental/guest.py) | [Run and recover a guest](experimental-guests.md). Review test results and teardown evidence separately. |
 | Check a workflow handoff | [Yople](../src/roplu/integrations/workflow.py) → [provider report](../src/roplu/provisioning/workflow.py) → [Bernstein](../src/roplu/integrations/bernstein.py) | [Cloud handoffs](cloud-handoffs.md) |
 | Change the console | [Routes](../src/roplu/api/server.py) → [views](../src/roplu/api/views.py) → [static assets](../src/roplu/static/) | [OpenAPI](../src/roplu/openapi.json) and [console build](odd-ui.md) |
 
