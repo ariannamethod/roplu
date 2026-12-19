@@ -84,6 +84,25 @@ class GuestRecoveryTests(unittest.TestCase):
                     )
                     self.assertEqual(guest.read_rows(db), EXPECTED)
 
+    def test_both_snapshot_methods_restore_with_larger_default_pages(self):
+        connect = sqlite3.connect
+
+        def large_pages(path):
+            fresh = not Path(path).exists()
+            db = connect(path)
+            if fresh:
+                db.execute("PRAGMA page_size=8192")
+            return db
+
+        for tokens in ("AA", "BB"):
+            with self.subTest(tokens=tokens):
+                with patch.object(sqlite3, "connect", large_pages):
+                    snapshot = self.stage(0, tokens)
+                raw = zlib.decompress(base64.b64decode(snapshot["snapshot"]))
+                self.assertEqual(len(raw), 8192)
+                restored = self.stage(1, "BA", prior=snapshot)
+                self.assertEqual(restored["rows"], EXPECTED)
+
     def test_restore_and_audit_both_orders_and_tool_paths(self):
         snapshot = self.stage(0, "AB")
         for challenge, token, candidates, check, audit, audited in (

@@ -20,7 +20,7 @@ At each turn, the guest describes an observation and offers two named tools. Loc
 2. If the selection fails, keep that decision in the trace. The guest excludes the damaged candidate and verifies the remaining copy. The model now chooses `recover_backup` (SQLite backup) or `recover_copy` (byte-for-byte copy). Both operate on the verified copy only. If no copy verifies, stop the handoff.
 3. The guest reopens the restored database. The model selects `integrity_check` or `quick_check`. Expect two decisions on the direct path and three after a rejection. A checksum failure never authorizes another VM.
 
-The guest records the token, tool, prompt digest and elapsed milliseconds for each turn. Python verifies the result independently of the tool choice. The 8,192-byte check assumes this fixture and SQLite page layout. A different page size can invalidate the drill.
+The guest records the token, tool, prompt digest and elapsed milliseconds for each turn. Python verifies the result independently of the tool choice. Both snapshot tools use 4,096-byte pages with auto-vacuum disabled. This keeps the 22-row fixture at two pages (8,192 bytes) across SQLite builds with different defaults. The damaged copy contains only the first page.
 
 ## What the recorded exercise established
 

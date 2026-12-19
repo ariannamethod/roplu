@@ -180,6 +180,12 @@ def read_rows(conn):
     return [list(r) for r in conn.execute("SELECT id, result FROM checks ORDER BY id")]
 
 
+def configure_snapshot(conn):
+    # The restore drill needs two 4096-byte pages and no auto-vacuum pointer map.
+    conn.execute("PRAGMA page_size=4096")
+    conn.execute("PRAGMA auto_vacuum=NONE")
+
+
 def integrity(conn, choice):
     require(choice in ("quick_check", "integrity_check"))
     return conn.execute("PRAGMA " + choice).fetchall() == [("ok",)]
@@ -208,6 +214,7 @@ def agent(mission):
         report["input_sha256"] = sha(pack(prior))
     db = sqlite3.connect("live.db")
     if stage == STAGES[0]:
+        configure_snapshot(db)
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TABLE checks(id INTEGER PRIMARY KEY,result TEXT)")
         db.executemany("INSERT INTO checks VALUES (?,?)", inventory())
@@ -222,11 +229,11 @@ def agent(mission):
             "online_backup",
             "export_rows",
         )
+        target = sqlite3.connect("image.db")
+        configure_snapshot(target)
         if choice == "online_backup":
-            target = sqlite3.connect("image.db")
             reader.backup(target)
         else:
-            target = sqlite3.connect("image.db")
             target.execute("CREATE TABLE checks(id INTEGER PRIMARY KEY,result TEXT)")
             target.executemany("INSERT INTO checks VALUES (?,?)", rows)
             target.commit()
