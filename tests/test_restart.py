@@ -80,6 +80,33 @@ class RestartTests(unittest.TestCase):
         )
         self.assertEqual(self.engine.calls, [])
 
+    def test_later_creation_time_precedes_lexical_id_order(self) -> None:
+        times = ["2026-01-01T00:00:00+00:00", "2026-01-01T00:00:01+00:00"]
+        with (
+            patch("roplu.workers.registry.utcnow", return_value=times[0]),
+            patch("roplu.execution.reservations.utcnow", side_effect=times),
+            patch("roplu.execution.reservations.uuid4") as uuid4,
+        ):
+            uuid4.return_value.hex = "f" * 32
+            first = self.reserve("older")
+            uuid4.return_value.hex = "0" * 32
+            later = self.reserve("newer")
+        for key in [first, later]:
+            attempts.starting(self.db, key)
+        restart.reconcile_pending(self.db, self.engine, after_id=first)
+        self.reconcile.assert_called_once_with(self.db, self.engine, later)
+
+    def test_cursor_must_identify_a_dispatch_on_this_daemon(self) -> None:
+        foreign = self.reserve("foreign", "other-daemon")
+        attempts.starting(self.db, foreign)
+        local = self.reserve("local")
+        attempts.starting(self.db, local)
+        for cursor in [foreign, self.reserve("reserved"), "0" * 32, "", 1]:
+            with self.subTest(cursor=cursor), self.assertRaises(ValueError):
+                restart.reconcile_pending(self.db, self.engine, after_id=cursor)
+        self.reconcile.assert_not_called()
+        self.assertEqual(self.engine.calls, [])
+
     def test_new_attempts_wait_for_another_explicit_pass(self) -> None:
         key = self.reserve("one")
         attempts.starting(self.db, key)

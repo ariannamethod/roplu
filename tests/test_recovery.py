@@ -6,9 +6,10 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from fake_engine import FakeEngine
-from roplu.execution import attempts, recovery, runner
+from roplu.execution import attempts, recovery, restart, runner
 from roplu.state.config import IMAGE, Config
-from roplu.state.db import Database
+from roplu.state.db import Database, utcnow
+from roplu.state.locking import exclusive
 from roplu.workers.inventory import snapshot
 from roplu.workers.registry import register
 from roplu.execution.workload import demo, revision
@@ -50,6 +51,44 @@ class RecoveryTests(unittest.TestCase):
         self.assertIsNone(row["released_at"])
         self.assertIsNone(row["cleanup"])
         self.assertEqual(attempts.fetch(self.db, row["id"]), row)
+
+    def test_bounded_pass_can_continue_past_a_held_attempt(self) -> None:
+        for slot in ("second", "third"):
+            register(self.db, "node", "worker", slot)
+        first, second, third = ("1" * 32, "2" * 32, "3" * 32)
+        # Equal timestamps, deliberately inserted out of order.
+        with patch("roplu.execution.reservations.utcnow", return_value=utcnow()):
+            for key, slot in [(second, "second"), (first, "slot"), (third, "third")]:
+                method = "create" if key == first else "remove"
+                with patch.object(self.engine, method, side_effect=TimeoutError):
+                    row = runner.submit(
+                        self.db,
+                        self.engine,
+                        self.cfg,
+                        slot,
+                        slot,
+                        demo(),
+                        operation_id=key,
+                    )
+                self.assert_held(row)
+        self.engine.calls.clear()
+
+        def page(**options):
+            (result,) = restart.reconcile_pending(self.db, self.engine, 1, **options)
+            return result["id"], result["phase"]
+
+        self.assertEqual(page(), (first, "HOLD"))
+        self.assertEqual(page(), (first, "HOLD"))
+        with exclusive(self.db.home, second):
+            self.assertEqual(page(after_id=first), (second, "HOLD"))
+        self.db = Database(self.cfg.home)
+        self.assertEqual(page(after_id=first), (second, "RELEASED"))
+        self.assertEqual(page(after_id=second), (third, "RELEASED"))
+        self.assertEqual(
+            restart.reconcile_pending(self.db, self.engine, 1, after_id=third), []
+        )
+        self.assert_held(attempts.fetch(self.db, first))
+        self.assertFalse({"create", "start", "stop"}.intersection(self.engine.calls))
 
     def test_worker_loss_holds_only_affected_attempts_across_restart(self) -> None:
         register(self.db, "node", "other", "other-slot")

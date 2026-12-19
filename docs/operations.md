@@ -112,6 +112,21 @@ Read the result with `roplu_here artifact "$id"`. A released `UNKNOWN` leaves
 the test result unresolved. For execution commands, exit 1 can mean released
 `FAILED`, `CANCELLED` or `TIMEOUT`. Exit 3 warrants inspection.
 
+### Continue a bounded recovery pass in Python
+
+A held attempt can stay at the front of every page. With an existing
+database and backend, call
+`roplu.execution.restart.reconcile_pending(db, backend, limit=20)`.
+Review the returned rows before requesting another page. For a nonempty
+page, pass `after_id=rows[-1]["id"]` to continue on the same daemon.
+The cursor remains valid after release. An unknown, undispatched or
+foreign attempt raises `ValueError`.
+
+Each call takes a fresh snapshot in creation order, breaking ties by ID.
+The limit is 1–100. An empty page ends this pass. Omit `after_id` to
+revisit earlier holds or newly eligible work behind the cursor. Each
+attempt keeps its own lock and checks. No pass resubmits work.
+
 ## Withdraw an unstarted attempt
 
 Check the exact ID, task, revision and slot in `roplu_here --json attempt "$id"`.
