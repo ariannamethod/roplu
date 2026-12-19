@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 · Bounded recovery and portable records
+
+- Continue a bounded recovery pass with the explicit `after_id` cursor. Persistent holds no longer prevent an operator from reaching later attempts. Each attempt is rechecked without redispatching work. [#17](https://github.com/sipyourdrink-ltd/roplu/pull/17)
+- Verify portable execution records against exact local artifact files. Missing or changed files cannot pass the consistency check. Producer authentication remains separate. [#11](https://github.com/sipyourdrink-ltd/roplu/pull/11)
+- Recheck the Docker daemon identity after inspecting a cached image. If the daemon changes, `roplu doctor` withholds readiness. [#12](https://github.com/sipyourdrink-ltd/roplu/pull/12)
+
 ## 0.3.1 · Snapshot restore
 
 - If snapshot publication fails, `roplu-admin restore` tries to remove the empty directory it created. Retry manually at the same path only if it is absent. If anything remains, inspect it first. [#15](https://github.com/sipyourdrink-ltd/roplu/pull/15)
