@@ -1,31 +1,31 @@
 {
   "schemaVersion": 1,
   "repository": "sipyourdrink-ltd/design",
-  "ref": "783264509887579f1bb9c2066781811767b8250c",
+  "ref": "2c1077076b49f99725dc12b20b42d53fc8614aab",
   "files": {
     "docs/brand/recommendations/roplu-recommends-agentrust-dark.svg": {
       "upstream": "v1/recommendations/roplu-recommends-agentrust-dark.svg",
-      "sha256": "bca6c9fbedfb8d61a235f6ee50b8dd9f43eb35314973264c02bcd9e378671ec5"
+      "sha256": "4c92950f38081b1ec6f31d5cde75c99fb203cffc030e3ca550e73d43b5566be7"
     },
     "docs/brand/recommendations/roplu-recommends-agentrust-light.svg": {
       "upstream": "v1/recommendations/roplu-recommends-agentrust-light.svg",
-      "sha256": "d2cb8fa9919ad95deff44d8de28e76a77dc58de675e58fa45ea2087229f52cd9"
+      "sha256": "ce42ca8a4334cd429f244bbd743a54e4cbf04f7f1dd6753cdcf628ed31ef62a1"
     },
     "docs/brand/recommendations/roplu-recommends-claude-dark.svg": {
       "upstream": "v1/recommendations/roplu-recommends-claude-dark.svg",
-      "sha256": "7b8a46a2fbaa0cddfa9937fc6bf7e4362cc84a20fc5db7910faa4afb6ff4c0af"
+      "sha256": "89cd5c98a4afda140062c78ae0781d9460bbd4f5c07567fa75cc0a4269c5f660"
     },
     "docs/brand/recommendations/roplu-recommends-claude-light.svg": {
       "upstream": "v1/recommendations/roplu-recommends-claude-light.svg",
-      "sha256": "fc6608e49165a697fa715a5a50b2ec702b52d5b556363052d73ec401668587de"
+      "sha256": "7f1e5aed8d5d37886b3e1a0b90ea10221c32acb8c7e4af9473731c75b4acca46"
     },
     "docs/brand/recommendations/roplu-recommends-trace-dark.svg": {
       "upstream": "v1/recommendations/roplu-recommends-trace-dark.svg",
-      "sha256": "eccf99c0508fef2a6094017fd2c42d5d86315649acccb98cbdef83b60ba35786"
+      "sha256": "97a1a344ac61d2862ae6b674d4b0a149aa7a780b3d1a0f2844c755fa6f248982"
     },
     "docs/brand/recommendations/roplu-recommends-trace-light.svg": {
       "upstream": "v1/recommendations/roplu-recommends-trace-light.svg",
-      "sha256": "fb0bc943928229815d963caeb0e49fb1c22b67ba082ecf1fbf8f04f3ad843b2e"
+      "sha256": "5da97630cf2b6445d2532f1ef12b5d085fe482630d6787357dbf620fd4b5aaeb"
     }
   }
 }
