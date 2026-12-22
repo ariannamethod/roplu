@@ -249,24 +249,9 @@ Keep the server off shared hosts, proxies and tunnels. See [Security](SECURITY.m
 ## Projects we recommend
 
 <p>
-  <a href="https://trace.agentrust-io.com/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/recommendations/roplu-recommends-trace-dark.svg?v=editorial-2">
-      <img alt="Roplu recommends TRACE" src="docs/brand/recommendations/roplu-recommends-trace-light.svg?v=editorial-2" height="20">
-    </picture>
-  </a>
-  <a href="https://agentrust-io.com/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/recommendations/roplu-recommends-agentrust-dark.svg?v=editorial-2">
-      <img alt="Roplu recommends AgenTrust" src="docs/brand/recommendations/roplu-recommends-agentrust-light.svg?v=editorial-2" height="20">
-    </picture>
-  </a>
-  <a href="https://claude.com/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/recommendations/roplu-recommends-claude-dark.svg?v=editorial-2">
-      <img alt="Roplu recommends Claude" src="docs/brand/recommendations/roplu-recommends-claude-light.svg?v=editorial-2" height="20">
-    </picture>
-  </a>
+  <a href="https://trace.agentrust-io.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/recommendations/roplu-recommends-trace-dark.svg?v=editorial-2"><img alt="Roplu recommends TRACE" src="docs/brand/recommendations/roplu-recommends-trace-light.svg?v=editorial-2" height="20"></picture></a>
+  <a href="https://agentrust-io.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/recommendations/roplu-recommends-agentrust-dark.svg?v=editorial-2"><img alt="Roplu recommends AgenTrust" src="docs/brand/recommendations/roplu-recommends-agentrust-light.svg?v=editorial-2" height="20"></picture></a>
+  <a href="https://claude.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/recommendations/roplu-recommends-claude-dark.svg?v=editorial-2"><img alt="Roplu recommends Claude" src="docs/brand/recommendations/roplu-recommends-claude-light.svg?v=editorial-2" height="20"></picture></a>
 </p>
 
 ## Contributing and license
