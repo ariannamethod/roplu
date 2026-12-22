@@ -365,13 +365,17 @@ def remove(ctx: Context) -> None:
                     for obj in r.owned(fn)
                     if obj.id not in ctx.state.get("captures", [])
                 ]
-                if not found:
+                if not found and (n < 6 or pending == "network"):
                     if guest and pending == "vm":
                         _remove_gateway(ctx, r)
                     time.sleep(4)
                     continue
-                need(len(found) == 1)
-                ctx.save(pending=None, **{pending: found[0].id})
+                # A refused create is never listed. OCI keeps a subnet that holds an
+                # instance and a VCN that holds a subnet, so removing both proves
+                # that nothing was left behind.
+                if found:
+                    need(len(found) == 1)
+                    ctx.save(pending=None, **{pending: found[0].id})
             instances = r.owned(r.vm.list_instances, display_name=r.name)
             if not instances and ctx.state.get("launch") and n < 4:
                 time.sleep(4)
@@ -434,7 +438,7 @@ def remove(ctx: Context) -> None:
                         )
                         need(not r.owned(listing))
                         remaining[key] = 0
-                    ctx.save(remaining=remaining)
+                    ctx.save(pending=None, remaining=remaining)
                     return
         except r.sdk.exceptions.ServiceError as exc:
             if exc.status not in (404, 409, 500, 503):

@@ -24,7 +24,9 @@ class Ec2:
         self.instances = []
         self.calls = []
         self.fault = None
+        self.refused = None
         self.hidden = 0
+        self.unlisted = 0
         self.group = dict(
             GroupName="default",
             GroupId="sg-1",
@@ -52,6 +54,8 @@ class Ec2:
         assert service == ("sts" if op == "get-caller-identity" else "ec2")
         self.calls.append(op)
         self.requests[op] = args
+        if op == self.refused:
+            raise ValueError("create refused")
         result = self.respond(op, args)
         if self.fault == op:
             self.fault = None
@@ -144,6 +148,7 @@ class Ec2:
                 links.append(dict(VpcId="vpc-1", State="available"))
             else:
                 assert len(self.table["Routes"]) == 1
+                self.unused("PublicIpAddress")
                 links.clear()
             return {}
         if op in ("create-route", "delete-route"):
@@ -192,6 +197,7 @@ class Ec2:
             return {}
         if op == "delete-subnet":
             assert arg("subnet-id") == "subnet-1"
+            self.unused("SubnetId")
             self.subnets.clear()
             return {}
         if op == "delete-vpc":
@@ -203,6 +209,9 @@ class Ec2:
         if op == "describe-internet-gateways" and self.hidden:
             self.hidden -= 1
             return dict(InternetGateways=[])
+        if op == "describe-instances" and self.unlisted:
+            self.unlisted -= 1
+            return dict(Reservations=[])
         return {
             "describe-internet-gateways": dict(InternetGateways=self.gateways),
             "describe-vpcs": dict(Vpcs=self.vpc),
@@ -212,6 +221,12 @@ class Ec2:
             "describe-volumes": dict(Volumes=[]),
             "describe-addresses": dict(Addresses=[]),
         }[op]
+
+    def unused(self, field):
+        if any(
+            field in vm and vm["State"]["Name"] != "terminated" for vm in self.instances
+        ):
+            raise ValueError("resource in use")
 
 
 @pytest.fixture
@@ -242,6 +257,12 @@ def trial(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(driver.time, "sleep", lambda _: None)
     return ctx, backend
+
+
+def use_mode(ctx, mode):
+    ctx.config["mode"] = mode
+    ctx.plan["config_sha256"] = digest(canonical(ctx.config))
+    ctx.plan.update(profiles.resolve(ctx.platform, ctx.config))
 
 
 def test_fresh_guest_https_only_and_retirement_order(trial):
@@ -277,9 +298,7 @@ def test_fresh_guest_https_only_and_retirement_order(trial):
 
 def test_isolated_python_never_adds_internet(trial):
     ctx, ec2 = trial
-    ctx.config["mode"] = "isolated-python"
-    ctx.plan["config_sha256"] = digest(canonical(ctx.config))
-    ctx.plan.update(profiles.resolve(ctx.platform, ctx.config))
+    use_mode(ctx, "isolated-python")
     driver._aws_up(ctx)
     assert not ec2.nic["AssociatePublicIpAddress"]
     driver.remove(ctx)
@@ -427,3 +446,34 @@ def test_custom_network_zone_and_reviewed_size_reach_ec2(trial):
     assert {"172.19.33.64/28", "us-east-1c"} <= set(ec2.requests["create-subnet"])
     assert "t3.small" in ec2.requests["run-instances"]
     driver.remove(ctx)
+
+
+@pytest.mark.parametrize("mode", ["isolated-python", "guest-agent"])
+@pytest.mark.parametrize("op", ["create-subnet", "run-instances"])
+def test_refused_create_leaves_no_network(trial, op, mode):
+    ctx, ec2 = trial
+    use_mode(ctx, mode)
+    ec2.refused = op
+    with pytest.raises(ValueError, match="create refused"):
+        driver._aws_up(ctx)
+    assert ec2.vpc
+    restored = Context.read(ctx.directory)
+    driver.remove(restored)
+    assert not ec2.vpc and not ec2.subnets and not ec2.gateways
+    assert restored.state["pending"] is None
+    assert not any(restored.state["remaining"].values())
+
+
+@pytest.mark.parametrize("mode", ["isolated-python", "guest-agent"])
+def test_instance_listed_late_is_terminated_before_its_network_goes(trial, mode):
+    ctx, ec2 = trial
+    use_mode(ctx, mode)
+    ec2.fault = "run-instances"
+    with pytest.raises(ValueError, match="lost reply"):
+        driver._aws_up(ctx)
+    ec2.unlisted = 8
+    restored = Context.read(ctx.directory)
+    driver.remove(restored)
+    assert restored.state["vm"] == "i-1"
+    assert ec2.instances[0]["State"]["Name"] == "terminated"
+    assert not ec2.vpc and not any(restored.state["remaining"].values())

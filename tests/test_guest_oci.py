@@ -31,6 +31,14 @@ class Rejected(Exception):
     status = 403
 
 
+class InUse(Rejected):
+    status = 409
+
+
+class OutOfCapacity(Rejected):
+    status = 500
+
+
 class GuestOciTests(unittest.TestCase):
     def setUp(self):
         tmp = self.enterContext(tempfile.TemporaryDirectory())
@@ -127,6 +135,7 @@ class GuestOciTests(unittest.TestCase):
         self.resources = {}
         self.events = []
         self.hide_nat = 0
+        self.hide_vm = 0
         self.drop = None
 
         def create(listing, obj):
@@ -143,11 +152,18 @@ class GuestOciTests(unittest.TestCase):
             if fn is net.list_nat_gateways and self.hide_nat:
                 self.hide_nat -= 1
                 return []
+            if fn is r.vm.list_instances and self.hide_vm:
+                self.hide_vm -= 1
+                return []
             return self.resources.get(fn, [])
 
         def retire(listing):
             def delete(identity, **kw):
                 self.assertEqual(self.resources[listing][0].id, identity)
+                if identity == "subnet" and r.vm.list_instances in self.resources:
+                    raise InUse
+                if identity == "vcn" and len(self.resources) > 1:
+                    raise InUse
                 if identity in ("gateway", "internet"):
                     self.assertEqual(self.route.route_rules, [])
                 self.events.append(identity)
@@ -413,4 +429,38 @@ class GuestOciTests(unittest.TestCase):
         self.retire()
         self.assertEqual(
             self.events, ["route", "vm", "unroute", "gateway", "subnet", "vcn"]
+        )
+
+    def test_vm_refused_for_lack_of_capacity_leaves_no_network(self):
+        self.r.vm.launch_instance.side_effect = OutOfCapacity()
+        with self.assertRaises(OutOfCapacity):
+            driver.provision(self.ctx)
+        self.retire()
+        self.assertEqual(self.events, ["route", "unroute", "gateway", "subnet", "vcn"])
+
+    def test_vm_refused_in_isolated_mode_leaves_no_network(self):
+        self.ctx.config["mode"] = "isolated-python"
+        self.r.vm.launch_instance.side_effect = Rejected()
+        with self.assertRaises(Rejected):
+            driver.provision(self.ctx)
+        driver.remove(self.ctx)
+        self.assertEqual(self.events, ["subnet", "vcn"])
+        self.assertIsNone(self.ctx.state["pending"])
+        self.assertFalse(any(self.ctx.state["remaining"].values()))
+
+    def test_refused_subnet_leaves_no_network(self):
+        self.r.net.create_subnet.side_effect = OutOfCapacity()
+        with self.assertRaises(OutOfCapacity):
+            driver.provision(self.ctx)
+        self.retire()
+        self.assertEqual(self.events, ["vcn"])
+
+    def test_vm_listed_late_is_terminated_before_its_network_goes(self):
+        self.drop = "vm"
+        with self.assertRaises(TimeoutError):
+            driver.provision(self.ctx)
+        self.hide_vm = 8
+        self.retire()
+        self.assertEqual(
+            self.events, ["route", "unroute", "gateway", "vm", "subnet", "vcn"]
         )
