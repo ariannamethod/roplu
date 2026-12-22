@@ -246,6 +246,29 @@ Keep the server off shared hosts, proxies and tunnels. See [Security](SECURITY.m
 - Yople covers workflows, roles, procedures and knowledge. Hireex and
   Patefona are independent applications. None is required to run Roplu.
 
+## Projects we recommend
+
+<p>
+  <a href="https://trace.agentrust-io.com/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/recommendations/roplu-recommends-trace-dark.svg">
+      <img alt="Roplu recommends TRACE" src="docs/brand/recommendations/roplu-recommends-trace-light.svg" height="20">
+    </picture>
+  </a>
+  <a href="https://agentrust-io.com/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/recommendations/roplu-recommends-agentrust-dark.svg">
+      <img alt="Roplu recommends AgenTrust" src="docs/brand/recommendations/roplu-recommends-agentrust-light.svg" height="20">
+    </picture>
+  </a>
+  <a href="https://claude.com/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/recommendations/roplu-recommends-claude-dark.svg">
+      <img alt="Roplu recommends Claude" src="docs/brand/recommendations/roplu-recommends-claude-light.svg" height="20">
+    </picture>
+  </a>
+</p>
+
 ## Contributing and license
 
 Run `make check` from the checkout root before submitting a change. Include a

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "repository": "sipyourdrink-ltd/design",
+  "ref": "783264509887579f1bb9c2066781811767b8250c",
+  "files": {
+    "docs/brand/recommendations/roplu-recommends-agentrust-dark.svg": {
+      "upstream": "v1/recommendations/roplu-recommends-agentrust-dark.svg",
+      "sha256": "bca6c9fbedfb8d61a235f6ee50b8dd9f43eb35314973264c02bcd9e378671ec5"
+    },
+    "docs/brand/recommendations/roplu-recommends-agentrust-light.svg": {
+      "upstream": "v1/recommendations/roplu-recommends-agentrust-light.svg",
+      "sha256": "d2cb8fa9919ad95deff44d8de28e76a77dc58de675e58fa45ea2087229f52cd9"
+    },
+    "docs/brand/recommendations/roplu-recommends-claude-dark.svg": {
+      "upstream": "v1/recommendations/roplu-recommends-claude-dark.svg",
+      "sha256": "7b8a46a2fbaa0cddfa9937fc6bf7e4362cc84a20fc5db7910faa4afb6ff4c0af"
+    },
+    "docs/brand/recommendations/roplu-recommends-claude-light.svg": {
+      "upstream": "v1/recommendations/roplu-recommends-claude-light.svg",
+      "sha256": "fc6608e49165a697fa715a5a50b2ec702b52d5b556363052d73ec401668587de"
+    },
+    "docs/brand/recommendations/roplu-recommends-trace-dark.svg": {
+      "upstream": "v1/recommendations/roplu-recommends-trace-dark.svg",
+      "sha256": "eccf99c0508fef2a6094017fd2c42d5d86315649acccb98cbdef83b60ba35786"
+    },
+    "docs/brand/recommendations/roplu-recommends-trace-light.svg": {
+      "upstream": "v1/recommendations/roplu-recommends-trace-light.svg",
+      "sha256": "fb0bc943928229815d963caeb0e49fb1c22b67ba082ecf1fbf8f04f3ad843b2e"
+    }
+  }
+}
