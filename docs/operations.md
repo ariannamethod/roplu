@@ -151,11 +151,12 @@ container. Current releases write 255. Docker Engine 24.0.0 to 24.0.2 writes
 0, which looks like a passing test, so preflight refuses those releases for
 new work ([moby/moby#45801](https://github.com/moby/moby/pull/45801)).
 Roplu asks for the release again before it accepts 0, 1 or 124, and records
-`UNKNOWN` if an affected one took over during the run. It cannot notice one that
-came and went between two checks, so do not install one while attempts are
-pending. Attempts that already started there can still be reconciled, and a
-fleet plan can still drain the host. If the engine crashed during a run there,
-do not rely on a `SUCCEEDED` that Roplu 0.3.2 or earlier recorded.
+`UNKNOWN` if an affected or unrecognized one took over during the run. It cannot
+notice one that came and went between two checks, so do not install one while
+attempts are pending. Attempts that already started there can still be
+reconciled, and a fleet plan can still drain the host. If the engine crashed
+during a run there, do not rely on a `SUCCEEDED` that Roplu 0.3.2 or earlier
+recorded.
 
 `pids` must be at least 20 to start a test. With fewer processes and threads
 the worker cannot run even one trivial test file: it hangs or fails without

@@ -51,6 +51,8 @@ const { spawn } = child;
 child.spawn = (file, args, options) => spawn(file, ['--require', __filename, ...args], options);
 if (process.execArgv.includes('--test')) %s;
 """
+# In a test file: the script that reports its start. The marks are next to it.
+START = "Object.keys(require.cache).find(name => name.endsWith('.start.cjs'))"
 
 
 def one_test(source: str) -> bytes:
@@ -121,9 +123,12 @@ class WorkerExitCodeTests(unittest.TestCase):
         # The runner then fails to start a process and exits with 1 as well.
         self.check(one_test("0"), 2, runner="process.execPath = '/missing'")
         # Each test file needs its own process. Here only the first one gets it.
-        first = "require('node:fs').unlinkSync(process.execArgv.at(-1))"
+        first = f"require('node:fs').unlinkSync({START})"
         files = {"a.test.cjs": first, "b.test.cjs": "0"}
         self.check(workload.encode(files), 2)
+        # With a mark left, even a passing run does not count.
+        mark = f"require('node:path').join({START}, '../job.test.cjs')"
+        self.check(one_test(f"require('node:fs').writeFileSync({mark}, '')"), 2)
 
     def test_deadline_counts_as_a_timeout_only_after_a_test_file_started(self) -> None:
         files = workload.encode({"a.test.cjs": SLOW, "b.test.cjs": "0"})
