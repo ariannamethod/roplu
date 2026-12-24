@@ -125,9 +125,10 @@ Three facts decide the outcome before any exit code, in this order:
 
 Otherwise the container's `exit_code` decides. A stored outcome is final. A
 later hold, cancellation request or failed cleanup does not change it. A hold
-keeps its first cause, so if a controller reaches its timeout during another
-hold and is then lost, recovery records `UNKNOWN` and does not stop the
-container. The worker's own deadline ends it, or `cancel` does.
+keeps its first cause. If a controller reaches its timeout during another hold
+and is then lost or cannot stop the container, recovery records `UNKNOWN` and
+does not repeat the stop. The worker's own deadline ends the container, or
+`cancel` does.
 
 | Exit code | Where it comes from | Outcome |
 | --- | --- | --- |

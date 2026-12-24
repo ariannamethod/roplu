@@ -46,19 +46,21 @@ class DeadlineTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("ROPLU_DOCKER") == "1", "set ROPLU_DOCKER=1")
 class LiveWorkerDeadlineTests(unittest.TestCase):
     def test_slow_test_exits_before_host_timeout(self) -> None:
-        self.check_deadline(
-            workload.encode({"slow.test.cjs": "setTimeout(() => {}, 30000);"}), 124
-        )
+        # The test file must start before the deadline, on a busy host too.
+        files = {"slow.test.cjs": "setTimeout(() => {}, 30000);"}
+        self.check_deadline(workload.encode(files), 124, timeout_s=5)
 
     def test_open_stdin_exits_before_host_timeout(self) -> None:
         # No test ran, so the code must not look like a timed-out test.
-        self.check_deadline(None, 2)
+        self.check_deadline(None, 2, timeout_s=1)
 
-    def check_deadline(self, payload: bytes | None, code: int) -> None:
+    def check_deadline(
+        self, payload: bytes | None, code: int, *, timeout_s: int
+    ) -> None:
         engine = Docker()
         engine.preflight()
         key = uuid4().hex
-        cid = engine.create(key, dict(QUOTAS, timeout_s=1))
+        cid = engine.create(key, dict(QUOTAS, timeout_s=timeout_s))
         self.addCleanup(self.cleanup_worker, engine, key, cid)
         started = monotonic()
         if payload is None:
@@ -74,7 +76,7 @@ class LiveWorkerDeadlineTests(unittest.TestCase):
         state = engine.inspect(key, cid)
         self.assertTrue(state is not None and state["status"] == "exited")
         self.assertEqual(state["exit_code"], code)
-        self.assertGreaterEqual(elapsed, 1)
+        self.assertGreaterEqual(elapsed, timeout_s)
         self.assertLess(elapsed, 12)
 
     def cleanup_worker(self, engine: Docker, key: str, cid: str) -> None:

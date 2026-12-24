@@ -257,7 +257,11 @@ class DoctorTests(unittest.TestCase):
             with self.subTest(version=version):
                 self.run.reset_mock()
                 self.run.side_effect = [reply(), engine(version)]
-                self.failure("docker_engine", "docker_engine_version_unverified")
+                report = self.failure(
+                    "docker_engine", "docker_engine_version_unverified"
+                )
+                # Someone on 24.0.3-1 already has "24.0.3 or later".
+                self.assertIn("24.0.4", report["checks"][2]["next_step"])
                 self.assertEqual(self.run.call_count, 2)
 
     def test_release_check_asks_for_the_server_version(self) -> None:
@@ -268,14 +272,37 @@ class DoctorTests(unittest.TestCase):
             ["info", "--format", "[{{json .ID}},{{json .ServerVersion}}]"],
         )
 
-    def test_other_commands_name_the_same_finding(self) -> None:
-        self.run.side_effect = [reply(), engine("24.0.2")]
-        err = io.StringIO()
-        with patch.object(cli, "Database", Database), redirect_stderr(err):
-            code = cli.main(["--home", str(self.home), "demo"])
-        self.assertEqual(code, 3)
-        self.assertIn("upgrade Docker Engine to 24.0.3 or later", err.getvalue())
+    def refusal(self, *args: str) -> str:
+        """Run a command that needs the engine and return why it could not."""
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            patch.object(cli, "Database", Database),
+            redirect_stdout(out),
+            redirect_stderr(err),
+        ):
+            code = cli.main(["--home", str(self.home), *args])
+        self.assertEqual((code, out.getvalue()), (3, ""))
         self.assertNotIn(_SECRET, err.getvalue())
+        return err.getvalue()
+
+    def test_other_commands_name_the_same_finding(self) -> None:
+        for socket, observations, advice in (
+            (True, [reply(), engine("24.0.2")], "upgrade Docker Engine to 24.0.3"),
+            (True, [subprocess.TimeoutExpired(_SECRET, 10)], "Check docker info"),
+            (False, [], "Start or restore access to the selected local Docker"),
+        ):
+            with self.subTest(advice=advice):
+                self.socket.return_value = socket
+                self.run.side_effect = observations
+                self.assertIn(advice, self.refusal("demo"))
+
+    def test_failed_withdrawal_is_unconfirmed_and_names_the_finding(self) -> None:
+        db, key = self.dispatch()
+        self.socket.return_value = False
+        message = self.refusal("withdraw", key)
+        self.assertTrue(message.startswith("Withdrawal unconfirmed. "), message)
+        self.assertIn("Start or restore access to the selected local Docker", message)
+        self.assertEqual(attempts.fetch(db, key)["phase"], "HOLD")
 
     def test_incomplete_engine_observation_is_unverified(self) -> None:
         for observation in (
@@ -371,7 +398,8 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual([row["status"] for row in report["checks"]], ["UNKNOWN"] * 4)
         self.run.assert_not_called()
 
-    def test_existing_hold_and_state_bytes_are_unchanged(self) -> None:
+    def dispatch(self) -> tuple[Database, str]:
+        """Store an attempt whose dispatch began."""
         db = Database(self.home)
         registry.register(db, "node", "worker", "slot")
         key = attempts.reserve(
@@ -384,6 +412,10 @@ class DoctorTests(unittest.TestCase):
             "daemon",
         )
         attempts.starting(db, key)
+        return db, key
+
+    def test_existing_hold_and_state_bytes_are_unchanged(self) -> None:
+        db, key = self.dispatch()
         attempts.bind(db, key, "b" * 64)
         attempts.running(db, key)
         terminal = {

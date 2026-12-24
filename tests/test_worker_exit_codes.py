@@ -26,7 +26,24 @@ def local_node() -> str | None:
 
 
 NODE = local_node()
-SLOW = "setTimeout(() => {}, 30000)"
+# Report that the test file runs, then keep it running.
+SLOW = "require('node:fs').writeFileSync('../started', ''); setTimeout(() => {}, 30000)"
+# Loaded before the worker. A deadline of 7 s, its first timer, then passes as
+# soon as something reports a start. The speed of this machine decides nothing.
+DEADLINE = """
+const { existsSync } = require('node:fs');
+const wait = setTimeout;
+if (process.env.ROPLU_TIMEOUT_S === '7') globalThis.setTimeout = (fire, ms) => {
+  globalThis.setTimeout = wait;
+  if (ms !== 7000) throw new Error('not the deadline');
+  const poll = setInterval(() => {
+    if (!existsSync('started')) return;
+    clearInterval(poll);
+    fire();
+  }, 5);
+  return poll;
+};
+"""
 # Loaded into the worker and by it into Node's test runner, but not into a test.
 IN_RUNNER = """
 const child = require('node:child_process');
@@ -46,8 +63,9 @@ class WorkerExitCodeTests(unittest.TestCase):
         self.cwd = self.enterContext(TemporaryDirectory())
 
     def start(self, timeout_s: int = 30, runner: str = "0") -> subprocess.Popen:
+        Path(self.cwd, "started").unlink(missing_ok=True)
         preload = Path(self.cwd, "preload.cjs")
-        preload.write_text(IN_RUNNER % runner)
+        preload.write_text(DEADLINE + IN_RUNNER % runner)
         process = subprocess.Popen(
             [str(NODE), "--require", str(preload), str(WORKER)],
             stdin=subprocess.PIPE,
@@ -76,6 +94,9 @@ class WorkerExitCodeTests(unittest.TestCase):
     def test_code_of_a_finished_test_run(self) -> None:
         self.check(one_test("console.log('test output')"), 0)
         self.check(one_test("throw new Error('test output')"), 1)
+        # A helper file has no process of its own that could report a start.
+        files = {"a.test.cjs": "require('./helper.cjs')", "helper.cjs": "0"}
+        self.check(workload.encode(files), 0)
 
     def test_rejected_input_never_looks_like_a_test_result(self) -> None:
         for payload in (
@@ -106,9 +127,12 @@ class WorkerExitCodeTests(unittest.TestCase):
 
     def test_deadline_counts_as_a_timeout_only_after_a_test_file_started(self) -> None:
         files = workload.encode({"a.test.cjs": SLOW, "b.test.cjs": "0"})
-        self.check(files, 124, timeout_s=2)
-        hang = "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)"
-        self.check(one_test("0"), 2, timeout_s=2, runner=hang)
+        self.check(files, 124, timeout_s=7)
+        hang = """{
+          require('node:fs').writeFileSync('../started', '');
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+        }"""
+        self.check(one_test("0"), 2, timeout_s=7, runner=hang)
         process = self.start(timeout_s=1)
         assert process.stdin is not None
         process.stdin.write(one_test("0"))
