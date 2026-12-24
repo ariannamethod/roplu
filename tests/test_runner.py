@@ -402,6 +402,17 @@ class RunnerTests(unittest.TestCase):
             ):
                 self.assert_released(self.submit(), "CANCELLED", 0)
 
+    def test_cancellation_during_a_failed_start_needs_no_second_command(self) -> None:
+        rival = Database(self.db.home)
+
+        def cancel(key: str) -> None:
+            row = recovery.cancel(rival, self.engine, key)
+            self.assertEqual((row["phase"], row["cancel_requested"]), ("RUNNING", 1))
+            raise OSError("disconnected")
+
+        self.engine.on_start = cancel
+        self.assert_released(self.submit(), "CANCELLED", 137)
+
     def test_timeout_stops_and_observes_exit(self) -> None:
         self.engine.timeout = True
         row = self.submit()
