@@ -116,6 +116,23 @@ class UnwatchedExitTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "24.0.3"):
             self.submit()
 
+    def test_affected_release_that_took_over_unnoticed(self) -> None:
+        # The engine was replaced and restarted between two calls of the controller.
+        for version, outcome in (
+            ("24.0.2", "UNKNOWN"),
+            ("unrecognized", "UNKNOWN"),
+            ("24.0.4", "SUCCEEDED"),
+        ):
+            with self.subTest(version=version):
+
+                def take_over(version: str = version) -> None:
+                    self.cli.version = version
+                    self.cli.status, self.cli.code = "exited", 0
+
+                self.cli.version = "24.0.3"
+                self.cli.on_start = take_over
+                self.assert_closed(self.submit(), outcome, 0)
+
     def test_lost_connection_is_not_a_timed_out_test(self) -> None:
         def lose_connection() -> None:
             self.cli.status = "running"

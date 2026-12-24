@@ -267,6 +267,9 @@ def _table(name: str, rows: list[dict[str, Any]]) -> None:
         print(f"No {name}.")
         return
     columns = _COLUMNS[name]
+    if name == "attempts":
+        # The record keeps the cause of a hold. It is current only on HOLD.
+        rows = [r if r["phase"] == "HOLD" else {**r, "reason": None} for r in rows]
     print("  ".join(key.upper() for key in columns))
     for row in rows:
         print(

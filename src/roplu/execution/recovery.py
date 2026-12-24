@@ -135,6 +135,9 @@ def _recover(
     except BlockingIOError:
         if cancelling:
             _stop_attached(db, backend, key)
+            # The owner can leave without seeing a request that came just before.
+            # Finish its work then. If it is still there, this changes nothing.
+            return _recover(db, backend, key, cancelling=False)
     except (OSError, RuntimeError, ValueError):
         attempts.hold(db, key, "recovery unconfirmed")
     return attempts.fetch(db, key)

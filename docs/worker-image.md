@@ -15,10 +15,10 @@ gets an empty environment.
 
 The worker starts its own timer before reading stdin. Waiting for EOF and
 running all tests share one budget. When the timer expires, the worker exits
-with 124 if it had accepted its input, or with 2 if the input was still
-incomplete. This also ends a container whose controller disappeared.
-Reconciliation then records `UNKNOWN`, because nobody observed that end, or
-`CANCELLED` if a cancellation was requested. In the required private
+with 124 if a test file had started, or with 2 if none had. This also ends a
+container whose controller disappeared. Reconciliation then records `UNKNOWN`,
+because nobody observed that end, unless a cancellation or the controller's own
+timeout was already stored. In the required private
 PID namespace, Docker's init exits with the worker and the container stops.
 Run the worker only in a container with this isolation.
 
@@ -67,7 +67,8 @@ Expect a silent exit with status 0. A nonzero status means the check failed.
 The worker reads one UTF-8 JSON object from stdin at EOF, up to 256 KiB.
 It maps 1–32 top-level `.cjs` names to source strings and requires at least
 one `.test.cjs`. Node runs test files serially in a temporary directory and
-discards their output.
+discards their output. It preloads a short script into each test file's process,
+which tells the worker that the file started.
 
 Use only the fixed fixture here. This standalone command bypasses the
 controller's deadline, slot accounting and recovery. For workloads use the

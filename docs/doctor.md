@@ -48,7 +48,7 @@ It does not automatically fetch or repair anything.
 | `docker_socket_unavailable` | Start or restore access to the selected local Docker Engine. |
 | `docker_engine_unavailable` | Check `docker info` locally and restore access to the same engine. |
 | `docker_engine_identity_unverified` | Check the engine identity and release locally before continuing. |
-| `docker_engine_version_unverified` | Use a released Docker Engine other than 24.0.0 to 24.0.2. Roplu cannot tell whether an unrecognized release misreports a crash. |
+| `docker_engine_version_unverified` | Use a released Docker Engine other than 24.0.0 to 24.0.2. Roplu cannot tell whether an unrecognized release misreports a crash. That includes 24.0.3 with a suffix such as `-rc.1` or `-1`, which can be a build from before the fix. |
 | `docker_engine_version_unsupported` | Settle pending attempts, then upgrade Docker Engine to 24.0.3 or later. Releases 24.0.0 to 24.0.2 can [report a crashed test as passed](operations.md#what-an-exit-code-proves). |
 | `docker_engine_changed` | Restore the original engine and inspect pending work before submitting again. |
 | `worker_image_unverified` | Inspect the pinned image on the same engine; follow the [image-cache steps](install.md#run-the-included-test). |

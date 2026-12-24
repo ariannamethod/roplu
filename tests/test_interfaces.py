@@ -87,6 +87,21 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(released["phase"], "RELEASED")
         self.assertEqual(self.engine.calls.count("start"), 1)
 
+    def test_table_shows_the_cause_of_a_hold_only_while_it_lasts(self) -> None:
+        def table() -> str:
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(cli.main(["--home", str(self.home), "attempts"]), 0)
+            return out.getvalue()
+
+        self.engine.timeout = True
+        with patch.object(self.engine, "stop", side_effect=RuntimeError):
+            held = self.command("demo", code=3)
+        self.assertIn(held["reason"], table())
+        row = self.command("reconcile", held["id"], code=1)
+        self.assertEqual((row["phase"], row["outcome"]), ("RELEASED", "TIMEOUT"))
+        self.assertEqual(row["reason"], held["reason"])
+        self.assertNotIn(held["reason"], table())
+
     def test_client_and_cli_share_records_artifacts_and_event_cursor(self) -> None:
         db = Database(self.home)
         server = make_server(db, port=0)

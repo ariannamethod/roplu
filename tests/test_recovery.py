@@ -242,6 +242,24 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.engine.calls.count("remove"), 1)
         self.assertEqual(self.engine.calls.count("start"), 1)
 
+    def test_cancel_finishes_after_an_owner_that_left_without_seeing_it(self) -> None:
+        with patch.object(self.engine, "inspect", side_effect=RuntimeError):
+            key = self.submit()["id"]
+        owner = exclusive(self.db.home, key)
+        owner.__enter__()
+        stop_attached = recovery._stop_attached
+
+        def leave(*args) -> None:
+            stop_attached(*args)
+            owner.__exit__(None, None, None)
+
+        with patch.object(recovery, "_stop_attached", side_effect=leave) as stop:
+            closed = recovery.cancel(self.db, self.engine, key)
+        stop.assert_called_once()
+        self.assertEqual(
+            (closed["phase"], closed["outcome"]), ("RELEASED", "CANCELLED")
+        )
+
     def test_lost_stop_response_cannot_release_a_running_attempt(self) -> None:
         def detach(key: str) -> None:
             raise OSError("disconnected")

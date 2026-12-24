@@ -26,6 +26,14 @@ def local_node() -> str | None:
 
 
 NODE = local_node()
+SLOW = "setTimeout(() => {}, 30000)"
+# Loaded into the worker and by it into Node's test runner, but not into a test.
+IN_RUNNER = """
+const child = require('node:child_process');
+const { spawn } = child;
+child.spawn = (file, args, options) => spawn(file, ['--require', __filename, ...args], options);
+if (process.execArgv.includes('--test')) %s;
+"""
 
 
 def one_test(source: str) -> bytes:
@@ -37,9 +45,11 @@ class WorkerExitCodeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.cwd = self.enterContext(TemporaryDirectory())
 
-    def start(self, timeout_s: int = 30) -> subprocess.Popen:
+    def start(self, timeout_s: int = 30, runner: str = "0") -> subprocess.Popen:
+        preload = Path(self.cwd, "preload.cjs")
+        preload.write_text(IN_RUNNER % runner)
         process = subprocess.Popen(
-            [str(NODE), str(WORKER)],
+            [str(NODE), "--require", str(preload), str(WORKER)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -85,8 +95,20 @@ class WorkerExitCodeTests(unittest.TestCase):
         # The test runner is the parent of each test file.
         self.check(one_test("process.kill(process.ppid, 'SIGKILL')"), 2)
 
-    def test_deadline_counts_as_a_timeout_only_after_the_input(self) -> None:
-        self.check(one_test("setTimeout(() => {}, 30000)"), 124, timeout_s=1)
+    def test_failure_before_a_test_file_starts_is_not_a_test_failure(self) -> None:
+        self.check(one_test("0"), 1, runner="process.exitCode = 1")
+        # The runner then fails to start a process and exits with 1 as well.
+        self.check(one_test("0"), 2, runner="process.execPath = '/missing'")
+        # Each test file needs its own process. Here only the first one gets it.
+        first = "require('node:fs').unlinkSync(process.execArgv.at(-1))"
+        files = {"a.test.cjs": first, "b.test.cjs": "0"}
+        self.check(workload.encode(files), 2)
+
+    def test_deadline_counts_as_a_timeout_only_after_a_test_file_started(self) -> None:
+        files = workload.encode({"a.test.cjs": SLOW, "b.test.cjs": "0"})
+        self.check(files, 124, timeout_s=2)
+        hang = "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)"
+        self.check(one_test("0"), 2, timeout_s=2, runner=hang)
         process = self.start(timeout_s=1)
         assert process.stdin is not None
         process.stdin.write(one_test("0"))

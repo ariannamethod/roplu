@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from fake_engine import FakeEngine
-from roplu.execution import attempts, recovery, runner
+from roplu.execution import recovery, runner
 from roplu.state.config import Config
 from roplu.state.db import Database
 from roplu.evidence.records import attempt_record, canonical, read_record, verify_record
@@ -71,26 +71,16 @@ class RecordTests(unittest.TestCase):
         self.assertIs(record["release"]["released"], False)
         self.assertTrue(verify_record(record))
 
-    def test_only_the_controller_timeout_may_replace_the_cause_of_a_hold(self) -> None:
+    def test_later_cause_of_a_hold_is_not_recorded(self) -> None:
+        """Releases up to 0.3.2 reject a history that goes from HOLD to HOLD."""
         self.engine.timeout = True
         self.engine.on_start = lambda key: recovery.mark_lost(self.db, "worker")
         with patch.object(self.engine, "stop", side_effect=RuntimeError):
             record = self.submit()
-        first, second = [e["detail"] for e in record["events"] if e["kind"] == "HOLD"]
-        self.assertEqual(
-            (first["reason"], second["from"], second["reason"]),
-            ("worker lost", "HOLD", attempts.TIMEOUT_HOLD),
-        )
+        holds = [e["detail"] for e in record["events"] if e["kind"] == "HOLD"]
+        self.assertEqual([hold["reason"] for hold in holds], ["worker lost"])
+        self.assertEqual(record["release"]["reason"], "worker lost")
         self.assertTrue(verify_record(record))
-        for reason, valid in ((attempts.TIMEOUT_HOLD, True), ("other", False)):
-            with self.subTest(reason=reason):
-                second["reason"] = reason
-                record["attempt"]["reason"] = record["release"]["reason"] = reason
-                del record["record_digest"]
-                record["record_digest"] = (
-                    "sha256:" + sha256(canonical(record)).hexdigest()
-                )
-                self.assertIs(verify_record(record), valid)
 
     def test_modified_digest_input(self) -> None:
         record = self.submit()
