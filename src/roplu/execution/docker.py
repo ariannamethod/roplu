@@ -60,6 +60,14 @@ class Docker(LocalEngine):
     def preflight(self) -> str:
         """Confirm the engine and exact local image before occupying a slot."""
         self.verify_supported()
+        return self._confirm_image()
+
+    def observe(self) -> str:
+        """Confirm the engine and image where no container will start, as in a drain."""
+        self.verify()
+        return self._confirm_image()
+
+    def _confirm_image(self) -> str:
         reference = IMAGE
         try:
             platform = self._image_metadata("{{.Os}}/{{.Architecture}}", reference)

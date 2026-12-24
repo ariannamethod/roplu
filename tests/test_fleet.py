@@ -12,6 +12,7 @@ from unittest.mock import patch
 from roplu import cli
 from roplu.workers import fleet, inventory, registry
 from roplu.execution import reservations
+from roplu.execution.preflight import PreflightError
 from roplu.state.config import IMAGE, Config
 from roplu.state.db import Database
 
@@ -177,6 +178,21 @@ class FleetTests(unittest.TestCase):
         snapshot = inventory.snapshot(self.db)
         self.assertTrue(snapshot["workers"][0]["draining"])
         self.assertEqual(snapshot["resources"][0]["attempt_id"], attempt)
+
+    def test_engine_refused_for_new_work_can_still_be_drained(self):
+        class Refused(Probe):
+            def preflight(self):
+                raise PreflightError("docker_engine_version_unsupported", "refused")
+
+            def observe(self):
+                return "linux/amd64"
+
+        registry.register(self.db, "host", "worker", "a")
+        self.worker.update(slots=["a"], draining=True)
+        self.save()
+        self.probe = Refused()
+        self.review(self.review()["digest"])
+        self.assertTrue(inventory.snapshot(self.db)["workers"][0]["draining"])
 
     def test_second_registration_failure_rolls_back_whole_batch(self):
         original = registry.register_in

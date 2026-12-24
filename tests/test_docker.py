@@ -99,6 +99,12 @@ class DockerTests(unittest.TestCase):
         self.engine.remove(ATTEMPT, CID)
         self.cli.assert_called_with("container", "rm", CID)
 
+    def test_observation_for_a_drain_does_not_ask_for_the_release(self) -> None:
+        self.cli.side_effect = ["daemon", "linux/amd64", "daemon"]
+        self.assertEqual(self.engine.observe(), "linux/amd64")
+        for call in self.cli.call_args_list:
+            self.assertNotIn("ServerVersion", call.args[-1])
+
     def test_exact_recovery_and_exit(self) -> None:
         self.observe()
         result = self.engine.inspect(ATTEMPT, None)

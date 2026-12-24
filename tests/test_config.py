@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from roplu.state.config import IMAGE, Config, load_config
+from roplu.state.config import IMAGE, Config, load_config, validate_limits
 
 
 class ConfigTests(unittest.TestCase):
@@ -76,6 +76,12 @@ class ConfigTests(unittest.TestCase):
             for value in (True, 0, -1, 10**15, "1"):
                 with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                     Config(self.home, **{key: value})
+
+    def test_pid_floor_applies_to_new_work_but_not_to_older_evidence(self) -> None:
+        self.assertEqual(Config(self.home, pids=20).pids, 20)
+        with self.assertRaisesRegex(ValueError, "from 20 to 1024"):
+            Config(self.home, pids=19)
+        validate_limits({**Config(self.home).limits(), "pids": 1})
 
     def test_rejects_root_and_home_directory(self) -> None:
         with patch.dict("os.environ", HOME=str(self.root)):

@@ -82,8 +82,9 @@ terminal receipt and artifact can survive on HOLD. The next check must
 verify their consistency and confirm absence on the original daemon. Record
 test outcome separately from cleanup.
 A failed test can release its slot. A passing test with uncertain removal
-must retain it. Only exit codes that the worker itself uses decide an outcome.
-Any other code is recorded as `UNKNOWN`. See [what an exit code proves](operations.md#what-an-exit-code-proves).
+must retain it. An exit code decides the outcome only if the end was observed
+before any hold, and only if it is a code that the worker itself uses. See
+[what an exit code proves](operations.md#what-an-exit-code-proves).
 
 ### Explicit withdrawal
 

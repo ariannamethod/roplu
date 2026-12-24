@@ -114,26 +114,38 @@ the test result unresolved. For execution commands, exit 1 can mean released
 
 ### What an exit code proves
 
-A cancellation, the controller's own timeout or an unconfirmed dispatch
-decides the outcome first. Otherwise the container's `exit_code` decides it.
+Three facts decide the outcome before any exit code, in this order:
+
+1. A cancellation request: `CANCELLED`.
+2. The controller's own timeout: `TIMEOUT`.
+3. A hold that began before anyone observed the end, for example after a lost
+   dispatch, a lost worker or an unreachable engine: `UNKNOWN`.
+
+Otherwise the container's `exit_code` decides.
 
 | Exit code | Where it comes from | Outcome |
 | --- | --- | --- |
-| `0` | Every test passed. | `SUCCEEDED` |
-| `1` | At least one test failed. | `FAILED` |
-| `124` | The worker reached its own deadline. | `TIMEOUT` |
-| Any other code | The engine, a signal, or a worker that rejected its input or lost its test runner. | `UNKNOWN` |
+| `0` | The test run passed. | `SUCCEEDED` |
+| `1` | The test run failed. Usually a test failed, but Node's test runner also exits with 1 when it fails itself. | `FAILED` |
+| `124` | The test run reached the worker's deadline. | `TIMEOUT` |
+| `2` | There is no test result. The worker rejected its input, did not get all of it before its deadline, or lost its test runner. | `UNKNOWN` |
+| Any other code | The engine, a signal or a worker that could not start. | `UNKNOWN` |
 
 `UNKNOWN` keeps the code in the record and still releases the slot after
-cleanup. It does not say that a test failed. Version 0.3.2 and earlier
-recorded every nonzero code as `FAILED`. Existing records are not rewritten.
+cleanup. It does not say that a test failed. Releases up to 0.3.2 recorded
+any other nonzero code as `FAILED`, and could also accept the code of an end
+that nobody observed. Existing records are not rewritten.
 
 Docker writes an exit code itself when it crashes and loses track of a
 container. Current releases write 255. Docker Engine 24.0.0 to 24.0.2 writes
-0, which looks like a passing test, so preflight refuses those releases
-([moby/moby#45801](https://github.com/moby/moby/pull/45801)). Attempts that
-already started there can still be reconciled. Do not rely on their
-`SUCCEEDED` if the engine crashed during the run.
+0, which looks like a passing test, so preflight refuses those releases for
+new work ([moby/moby#45801](https://github.com/moby/moby/pull/45801)).
+Attempts that already started there can still be reconciled, and a fleet plan
+can still drain the host. If the engine crashed during a run there, do not
+rely on a `SUCCEEDED` that Roplu 0.3.2 or earlier recorded.
+
+`pids` must be at least 20. With fewer processes and threads the worker
+cannot run even one trivial test file: it hangs or fails without running it.
 
 ### Continue a bounded recovery pass in Python
 

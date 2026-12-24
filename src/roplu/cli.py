@@ -27,6 +27,7 @@ from roplu.api import metrics, views
 from roplu.state.config import Config, load_config
 from roplu.state.db import Database
 from roplu.execution.docker import Docker
+from roplu.execution.preflight import EndpointError, PreflightError, PreflightTimeout
 from roplu.api.server import make_server
 
 _COLUMNS = {
@@ -162,8 +163,8 @@ def _parser() -> argparse.ArgumentParser:
 def _docker() -> Docker:
     try:
         return Docker()
-    except ValueError:
-        raise RuntimeError("local Docker endpoint unavailable") from None
+    except EndpointError as exc:
+        raise PreflightError(exc.code, "local Docker endpoint unavailable") from None
 
 
 def _execute(args: argparse.Namespace, db: Database, cfg: Config) -> dict[str, Any]:
@@ -426,9 +427,15 @@ def main(argv: list[str] | None = None) -> int:
             message = (
                 "Cannot withdraw. Check for prior execution or incomplete evidence."
             )
+    except (PreflightError, PreflightTimeout) as exc:
+        message = doctor.explain(exc.code)
+        if args.command == "withdraw":
+            message = f"Withdrawal unconfirmed. {message}"
     except (OSError, RuntimeError, sqlite3.Error):
         message = "Operation failed. Check the local state directory and service availability."
-        if args.command in _EXECUTION or args.command in ("doctor", "fleet"):
+        if args.command == "doctor":
+            message = "Check the local Docker engine and the cached worker image."
+        elif args.command in _EXECUTION or args.command == "fleet":
             message = "Check the local Docker engine, the cached worker image and pending attempts. Run doctor for details."
         elif args.command == "withdraw":
             message = "Withdrawal unconfirmed. Inspect the attempt and pending plan before retrying."

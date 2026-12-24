@@ -10,9 +10,22 @@ from urllib.parse import urlsplit
 
 from roplu.execution.preflight import EndpointError, PreflightError, PreflightTimeout
 
-# After a crash these releases restore a container with exit code 0, so a test
-# that never finished looks like a pass. Fixed in 24.0.3 (moby/moby#45801).
-_MISREPORTS_CRASH = re.compile(r"24\.0\.[0-2](?![0-9])")
+_RELEASE = re.compile(
+    r"([0-9]+)\.([0-9]+)\.([0-9]+)(-(?:alpha|beta|rc|dev)[0-9.]*)?(?:[-+~].*)?"
+)
+# From the first number up to the second, an engine restores a container after a
+# crash with exit code 0, so a test that never finished looks like a pass. Fixed
+# in 24.0.3 (moby/moby#45801).
+_MISREPORTS_CRASH = ((24, 0, 0, 0), (24, 0, 3, 1))
+
+
+def _release(version: str) -> tuple[int, int, int, int] | None:
+    """Parse the release number. A prerelease sorts before its release."""
+    found = _RELEASE.fullmatch(version)
+    if found is None:
+        return None
+    major, minor, patch, prerelease = found.groups()
+    return int(major), int(minor), int(patch), 0 if prerelease else 1
 
 
 class LocalEngine:
@@ -114,7 +127,13 @@ class LocalEngine:
             raise PreflightError(
                 "docker_engine_changed", "Docker daemon identity changed"
             )
-        if _MISREPORTS_CRASH.match(fields[1]):
+        release = _release(fields[1])
+        if release is None:
+            raise PreflightError(
+                "docker_engine_version_unverified",
+                "Docker Engine reports a release that Roplu does not recognize",
+            )
+        if _MISREPORTS_CRASH[0] <= release < _MISREPORTS_CRASH[1]:
             raise PreflightError(
                 "docker_engine_version_unsupported",
                 "Docker Engine 24.0.0 to 24.0.2 can report a crashed test as passed; "

@@ -47,13 +47,14 @@ class DeadlineTests(unittest.TestCase):
 class LiveWorkerDeadlineTests(unittest.TestCase):
     def test_slow_test_exits_before_host_timeout(self) -> None:
         self.check_deadline(
-            workload.encode({"slow.test.cjs": "setTimeout(() => {}, 30000);"})
+            workload.encode({"slow.test.cjs": "setTimeout(() => {}, 30000);"}), 124
         )
 
     def test_open_stdin_exits_before_host_timeout(self) -> None:
-        self.check_deadline(None)
+        # No test ran, so the code must not look like a timed-out test.
+        self.check_deadline(None, 2)
 
-    def check_deadline(self, payload: bytes | None) -> None:
+    def check_deadline(self, payload: bytes | None, code: int) -> None:
         engine = Docker()
         engine.preflight()
         key = uuid4().hex
@@ -72,7 +73,7 @@ class LiveWorkerDeadlineTests(unittest.TestCase):
         elapsed = monotonic() - started
         state = engine.inspect(key, cid)
         self.assertTrue(state is not None and state["status"] == "exited")
-        self.assertEqual(state["exit_code"], 124)
+        self.assertEqual(state["exit_code"], code)
         self.assertGreaterEqual(elapsed, 1)
         self.assertLess(elapsed, 12)
 

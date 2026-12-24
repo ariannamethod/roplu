@@ -14,9 +14,10 @@ seconds). The standalone worker defaults to 30 seconds. The test runner
 gets an empty environment.
 
 The worker starts its own timer before reading stdin. Waiting for EOF and
-running all tests share one budget. If the controller disappears, the worker
-can still exit with code 124 when that timer expires, and reconciliation
-records `TIMEOUT`. In the required private
+running all tests share one budget. When the timer expires, the worker exits
+with 124 if tests were running, or with 2 if its input was still incomplete.
+This also ends a container whose controller disappeared. Reconciliation then
+records `UNKNOWN`, because nobody observed that end. In the required private
 PID namespace, Docker's init exits with the worker and the container stops.
 Run the worker only in a container with this isolation.
 

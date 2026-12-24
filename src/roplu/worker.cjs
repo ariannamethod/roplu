@@ -47,7 +47,10 @@ async function runTests({ files, names, tests }) {
     const [code] = await once(child, 'exit');
     return code ?? 2;
   } finally {
-    rmSync(cwd, { recursive: true, force: true });
+    // The container is discarded. A cleanup error must not replace the result.
+    try {
+      rmSync(cwd, { recursive: true, force: true });
+    } catch {}
   }
 }
 
@@ -56,10 +59,14 @@ async function run() {
   if (!/^[1-9][0-9]{0,3}$/.test(seconds) || Number(seconds) > 3600) return 2;
 
   // Cover a stalled stdin as well as the test runner. When this entrypoint
-  // exits, Docker's init exits too, ending the private PID namespace.
-  const deadline = setTimeout(() => process.exit(124), Number(seconds) * 1000);
+  // exits, Docker's init exits too, ending the private PID namespace. Until the
+  // input is accepted no test runs, so that deadline is not a test timeout.
+  let accepted = false;
+  const deadline = setTimeout(() => process.exit(accepted ? 124 : 2), Number(seconds) * 1000);
   try {
-    return await runTests(await readSnapshot());
+    const snapshot = await readSnapshot();
+    accepted = true;
+    return await runTests(snapshot);
   } finally {
     clearTimeout(deadline);
   }

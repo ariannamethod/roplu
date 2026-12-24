@@ -198,7 +198,15 @@ class DoctorTests(unittest.TestCase):
                 self.assertEqual(self.run.call_count, 1)
 
     def test_engine_versions_that_can_misreport_a_crash_are_refused(self) -> None:
-        for version in ("24.0.0", "24.0.1", "24.0.2", "24.0.2+azure-1", "24.0.0-rc.2"):
+        for version in (
+            "24.0.0",
+            "24.0.1",
+            "24.0.2",
+            "24.0.2+azure-1",
+            "24.0.2-1~deb12u1",
+            "24.0.0-rc.2",
+            "24.0.3-rc.1",  # The fix arrived in 24.0.3 itself.
+        ):
             with self.subTest(version=version):
                 self.run.reset_mock()
                 self.run.side_effect = [reply(), engine(version)]
@@ -207,7 +215,16 @@ class DoctorTests(unittest.TestCase):
                 )
                 self.assertIn("24.0.3", report["checks"][2]["next_step"])
                 self.assertEqual(self.run.call_count, 2)
-        for version in ("20.10.24+dfsg1", "23.0.6", "24.0.3", "24.0.20", "24.1.0"):
+        for version in (
+            "20.10.24+dfsg1",
+            "23.0.6",
+            "24.0.3",
+            "24.0.3-1",
+            "24.0.20",
+            "24.1.0",
+            "28.0.0-rc.1",
+            "29.0.0-dev",
+        ):
             with self.subTest(version=version):
                 self.run.reset_mock()
                 self.run.side_effect = [
@@ -217,6 +234,40 @@ class DoctorTests(unittest.TestCase):
                     reply(),
                 ]
                 self.invoke(code=0)
+
+    def test_unrecognized_engine_version_is_not_a_pass(self) -> None:
+        for version in (
+            "v24.0.2",
+            " 24.0.2",
+            "5:24.0.2-1",
+            "24.0.2garbage",
+            "24.0",
+            "24.0.2.1",
+            "development",
+            "   ",
+        ):
+            with self.subTest(version=version):
+                self.run.reset_mock()
+                self.run.side_effect = [reply(), engine(version)]
+                self.failure("docker_engine", "docker_engine_version_unverified")
+                self.assertEqual(self.run.call_count, 2)
+
+    def test_release_check_asks_for_the_server_version(self) -> None:
+        self.run.side_effect = [reply(), engine(), reply("linux/arm64"), reply()]
+        self.invoke(code=0)
+        self.assertEqual(
+            self.run.call_args_list[1].args[0][-3:],
+            ["info", "--format", "[{{json .ID}},{{json .ServerVersion}}]"],
+        )
+
+    def test_other_commands_name_the_same_finding(self) -> None:
+        self.run.side_effect = [reply(), engine("24.0.2")]
+        err = io.StringIO()
+        with patch.object(cli, "Database", Database), redirect_stderr(err):
+            code = cli.main(["--home", str(self.home), "demo"])
+        self.assertEqual(code, 3)
+        self.assertIn("upgrade Docker Engine to 24.0.3 or later", err.getvalue())
+        self.assertNotIn(_SECRET, err.getvalue())
 
     def test_incomplete_engine_observation_is_unverified(self) -> None:
         for observation in (
