@@ -11,7 +11,9 @@ from urllib.parse import urlsplit
 from roplu.execution.preflight import EndpointError, PreflightError, PreflightTimeout
 
 # A release number, then perhaps a suffix as in 20.10.24+dfsg1 or 24.0.3-rc.1.
-_RELEASE = re.compile(r"([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})([-+~].+)?")
+_RELEASE = re.compile(
+    r"([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})([-+~][0-9A-Za-z.+~-]+)?"
+)
 # From the first release until the second, an engine restores a container after a
 # crash with exit code 0, so a test that never finished looks like a pass
 # (moby/moby#45801).
@@ -106,8 +108,8 @@ class LocalEngine:
         except (OSError, RuntimeError, UnicodeError):
             raise PreflightError(code, "Docker observation unavailable") from None
 
-    def verify_supported(self) -> None:
-        """Recheck the identity and refuse a release that can misreport a crash."""
+    def _release(self) -> str:
+        """Return the release that the pinned engine reports now."""
         raw = self._probe(
             "docker_engine_unavailable",
             "info",
@@ -130,7 +132,11 @@ class LocalEngine:
             raise PreflightError(
                 "docker_engine_changed", "Docker daemon identity changed"
             )
-        affected = _misreports_crash(fields[1])
+        return fields[1]
+
+    def verify_supported(self) -> None:
+        """Recheck the identity and refuse a release that can misreport a crash."""
+        affected = _misreports_crash(self._release())
         if affected is None:
             raise PreflightError(
                 "docker_engine_version_unverified",

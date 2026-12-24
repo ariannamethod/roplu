@@ -3,7 +3,7 @@
 import os
 import unittest
 from unittest.mock import patch
-from subprocess import CompletedProcess, TimeoutExpired
+from subprocess import DEVNULL, PIPE, CompletedProcess, TimeoutExpired
 from roplu.execution.local_engine import LocalEngine
 
 
@@ -51,6 +51,8 @@ class TransportTests(unittest.TestCase):
         engine = LocalEngine()
         run.return_value = CompletedProcess([], 0, b"  \xff \n\n")
         self.assertEqual(engine.output("container", "logs"), b"  \xff \n\n")
+        streams = run.call_args.kwargs
+        self.assertEqual((streams["stdout"], streams["stderr"]), (PIPE, DEVNULL))
         run.return_value = CompletedProcess([], 0, b"\n" * 65537)
         with self.assertRaises(RuntimeError):
             engine.output("container", "logs")

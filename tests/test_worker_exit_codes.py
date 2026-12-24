@@ -18,6 +18,13 @@ from roplu.execution import workload
 WORKER = Path(__file__).resolve().parents[1] / "src/roplu/worker.cjs"
 ATTEMPT = "a" * 32
 SLOW = "setTimeout(() => {}, 30000)"
+# Loaded into the worker and by it into Node's test runner, but not into a test.
+IN_RUNNER = """
+const child = require('node:child_process');
+const { spawn } = child;
+child.spawn = (file, args, options) => spawn(file, ['--require', __filename, ...args], options);
+if (process.execArgv.includes('--test')) %s;
+"""
 # Loaded before the worker. Report each new timer and fire the oldest on demand.
 CLOCK = """
 const { writeSync } = require('node:fs');
@@ -82,11 +89,16 @@ class WorkerExitCodeTests(unittest.TestCase):
         timeout_s: int = 30,
         attempt: str = ATTEMPT,
         stdout: int | IO[bytes] = subprocess.PIPE,
-        options: tuple[str, ...] = (),
+        preload: str = "",
     ) -> subprocess.Popen:
         env = {"ROPLU_TIMEOUT_S": str(timeout_s)}
         if attempt:
             env["ROPLU_ATTEMPT"] = attempt
+        options = []
+        if preload:
+            script = Path(self.cwd, "preload.cjs")
+            script.write_text(preload)
+            options = ["--require", str(script)]
         process = subprocess.Popen(
             [str(NODE), *options, str(WORKER)],
             stdin=subprocess.PIPE,
@@ -135,9 +147,13 @@ class WorkerExitCodeTests(unittest.TestCase):
             with self.subTest(payload=payload):
                 self.check(payload, 2, line=False)
 
-    def test_killed_test_runner_is_confirmed_as_such(self) -> None:
-        # The test runner is the parent of each test file.
-        self.check(one_test("process.kill(process.ppid, 'SIGKILL')"), 2, line=True)
+    def test_killed_test_runner_is_a_result_only_after_a_test_started(self) -> None:
+        # The test runner is the parent of each test file. Here the second never runs.
+        kill = "process.kill(process.ppid, 'SIGKILL')"
+        files = {"a.test.cjs": kill, "b.test.cjs": "0"}
+        self.check(workload.encode(files), 2, line=True)
+        killed = IN_RUNNER % "process.kill(process.pid, 'SIGKILL')"
+        self.check(one_test("0"), 2, line=False, preload=killed)
 
     def test_run_that_could_not_start_leaves_no_line(self) -> None:
         os.chmod(self.cwd, 0o555)
@@ -146,8 +162,24 @@ class WorkerExitCodeTests(unittest.TestCase):
             self.skipTest("root ignores directory modes")
         self.check(one_test("0"), 2, line=False)
 
-    def test_deadline_counts_as_a_timeout_only_after_the_input(self) -> None:
-        self.check(one_test(SLOW), 124, line=True, timeout_s=1)
+    def test_failure_before_a_test_file_starts_is_not_a_test_failure(self) -> None:
+        failed = IN_RUNNER % "process.exitCode = 1"
+        self.check(one_test("0"), 1, line=True, preload=failed)
+        # The runner then fails to start a process and exits with 1 as well.
+        missing = IN_RUNNER % "process.execPath = '/missing'"
+        self.check(one_test("0"), 2, line=False, preload=missing)
+        # Each test file needs its own process. Here only the first one gets it.
+        first = "require('node:fs').unlinkSync(process.execArgv.at(-1))"
+        files = {"a.test.cjs": first, "b.test.cjs": "0"}
+        self.check(workload.encode(files), 2, line=False)
+
+    def test_deadline_counts_as_a_timeout_only_after_a_test_file_started(self) -> None:
+        files = workload.encode({"a.test.cjs": SLOW, "b.test.cjs": "0"})
+        self.check(files, 124, line=True, timeout_s=2)
+        hang = (
+            IN_RUNNER % "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)"
+        )
+        self.check(one_test("0"), 2, line=False, timeout_s=2, preload=hang)
         process = self.start(timeout_s=1)
         assert process.stdin is not None and process.stdout is not None
         process.stdin.write(one_test("0"))
@@ -199,8 +231,6 @@ class WorkerExitCodeTests(unittest.TestCase):
         # The deadline and the end of the test run can both come while a full log
         # delays the exit. A second line would confirm a code that was not chosen.
         cwd, payload = Path(self.cwd), one_test(WAITING)
-        clock = cwd / "clock.cjs"
-        clock.write_text(CLOCK)
         for first, code in (("deadline", 124), ("test run", 0)):
             with self.subTest(first=first):
                 for name in ("started", "go"):
@@ -208,7 +238,7 @@ class WorkerExitCodeTests(unittest.TestCase):
                 reader, writer = os.pipe()
                 with os.fdopen(reader, "rb") as log, os.fdopen(writer, "wb") as pipe:
                     fill(writer)
-                    process = self.start(stdout=pipe, options=("--require", str(clock)))
+                    process = self.start(stdout=pipe, preload=CLOCK)
                     pipe.close()
                     watchdog = Timer(60, self.stop_group, (process.pid,))
                     watchdog.start()

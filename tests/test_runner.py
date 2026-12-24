@@ -2,7 +2,6 @@
 
 import json
 import unittest
-from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -31,6 +30,14 @@ class RunnerTests(unittest.TestCase):
         return runner.submit(
             self.db, self.engine, self.cfg, "task", "slot", self.payload
         )
+
+    def assert_released(self, row: dict, outcome: str, code: int) -> None:
+        self.assertEqual(
+            (row["phase"], row["outcome"], row["exit_code"]),
+            ("RELEASED", outcome, code),
+        )
+        self.assertTrue(row["cleanup"]["absent"])
+        self.assertEqual(snapshot(self.db)["capacity"]["held"], 0)
 
     def assert_held(self, row: dict) -> None:
         self.assertEqual(row["phase"], "HOLD")
@@ -123,18 +130,14 @@ class RunnerTests(unittest.TestCase):
         ):
             with self.subTest(code=code):
                 self.engine.exit_code = code
-                row = self.submit()
-                self.assertEqual(
-                    (row["phase"], row["outcome"], row["exit_code"]),
-                    ("RELEASED", outcome, code),
-                )
+                self.assert_released(self.submit(), outcome, code)
 
     def test_exit_code_without_the_workers_line_is_unknown_and_releases(self) -> None:
         self.engine.log = b""
         for code in (
             0,  # Written by Docker Engine 24.0.0 to 24.0.2 after a crash.
             1,
-            2,  # The worker rejected its input. No test ran.
+            2,  # The worker has no result, for example a rejected input.
             124,
             125,  # Docker could not run the container.
             137,  # SIGKILL
@@ -143,13 +146,22 @@ class RunnerTests(unittest.TestCase):
         ):
             with self.subTest(code=code):
                 self.engine.exit_code = code
-                row = self.submit()
-                self.assertEqual(
-                    (row["phase"], row["outcome"], row["exit_code"]),
-                    ("RELEASED", "UNKNOWN", code),
-                )
-                self.assertTrue(row["cleanup"]["absent"])
-                self.assertEqual(snapshot(self.db)["capacity"]["free"], 1)
+                self.assert_released(self.submit(), "UNKNOWN", code)
+
+    def test_no_other_code_decides_an_outcome(self) -> None:
+        attempt = {"cancel_requested": 0, "reason": None}
+
+        def outcomes(confirmed: bool) -> dict[int, str]:
+            found = {
+                code: runner._outcome(attempt, False, code, confirmed)
+                for code in range(256)
+            }
+            return {code: name for code, name in found.items() if name != "UNKNOWN"}
+
+        self.assertEqual(
+            outcomes(True), {0: "SUCCEEDED", 1: "FAILED", 2: "FAILED", 124: "TIMEOUT"}
+        )
+        self.assertEqual(outcomes(False), {})
 
     def test_only_the_exact_line_for_this_attempt_input_and_exit_counts(self) -> None:
         start = self.engine.start
@@ -162,6 +174,13 @@ class RunnerTests(unittest.TestCase):
             ("other attempt", "UNKNOWN", lambda *_: worker_line("f" * 32, demo(), 0)),
             ("other exit", "UNKNOWN", lambda _, key: worker_line(key, demo(), 1)),
             ("other input", "UNKNOWN", lambda _, key: worker_line(key, b"part", 0)),
+            ("repeated", "SUCCEEDED", lambda line, key: line + line),
+            ("two results", "UNKNOWN", lambda line, key: line[:-3] + b"124}\n" + line),
+            (
+                "two inputs",
+                "SUCCEEDED",
+                lambda line, key: worker_line(key, b"", 1) + line,
+            ),
         ):
 
             def replace_log(cid: str, payload: bytes, timeout_s: int) -> None:
@@ -195,11 +214,8 @@ class RunnerTests(unittest.TestCase):
                 self.assert_held(row)
                 self.assertIsNone(row["terminal"])
                 self.assertNotIn("remove", self.engine.calls)
-                with exclusive(self.db.home, row["id"]):
-                    closed = runner.finish(self.db, self.engine, row["id"])
-                self.assertEqual(
-                    (closed["phase"], closed["outcome"]), ("RELEASED", "SUCCEEDED")
-                )
+                closed = recovery.reconcile(self.db, self.engine, row["id"])
+                self.assert_released(closed, "SUCCEEDED", 0)
 
     def test_log_is_not_needed_where_no_line_can_change_the_outcome(self) -> None:
         start = self.engine.start
@@ -225,17 +241,12 @@ class RunnerTests(unittest.TestCase):
                 patch.object(self.engine, "read_log") as read_log,
             ):
                 self.engine.exit_code = code
-                row = self.submit()
-                self.assertEqual(
-                    (row["phase"], row["outcome"], row["exit_code"]),
-                    ("RELEASED", outcome, code),
-                )
+                self.assert_released(self.submit(), outcome, code)
                 read_log.assert_not_called()
 
     def test_backend_without_a_log_cannot_prove_a_result(self) -> None:
         with patch.object(self.engine, "read_log", None):
-            row = self.submit()
-        self.assertEqual((row["phase"], row["outcome"]), ("RELEASED", "UNKNOWN"))
+            self.assert_released(self.submit(), "UNKNOWN", 0)
 
     def test_only_the_line_settles_an_end_that_nobody_watched(self) -> None:
         start = self.engine.start
@@ -265,13 +276,8 @@ class RunnerTests(unittest.TestCase):
                     with patch.object(self.engine, lost, side_effect=effect):
                         held = self.submit()
                     self.assertEqual((held["phase"], held["reason"]), ("HOLD", reason))
-                    with exclusive(self.db.home, held["id"]):
-                        row = runner.finish(self.db, self.engine, held["id"])
-                    self.assertEqual(
-                        (row["phase"], row["outcome"], row["exit_code"]),
-                        ("RELEASED", outcome, code),
-                    )
-                    self.assertTrue(row["cleanup"]["absent"])
+                    row = recovery.reconcile(self.db, self.engine, held["id"])
+                    self.assert_released(row, outcome, code)
 
     def test_cancellation_and_controller_timeout_still_decide_a_held_end(self) -> None:
         for timed_out, cancelled, outcome in (
@@ -290,44 +296,50 @@ class RunnerTests(unittest.TestCase):
                 self.engine.containers[held["container_id"]].update(
                     status="exited", exit_code=0
                 )
-                with exclusive(self.db.home, held["id"]):
-                    row = runner.finish(self.db, self.engine, held["id"])
-                self.assertEqual(
-                    (row["phase"], row["outcome"], row["exit_code"]),
-                    ("RELEASED", outcome, 0),
-                )
+                row = recovery.reconcile(self.db, self.engine, held["id"])
+                self.assert_released(row, outcome, 0)
 
-    def test_controller_timeout_replaces_an_earlier_cause_of_the_hold(self) -> None:
+    def test_timeout_outlives_a_controller_that_dies_during_the_stop(self) -> None:
+        stop = self.engine.stop
+
+        def sent(*args) -> None:
+            stop(*args)
+            raise KeyboardInterrupt
+
+        self.engine.timeout = True
+        for effect in (sent, KeyboardInterrupt):
+            with self.subTest(sent=effect is sent):
+                with (
+                    patch.object(self.engine, "stop", side_effect=effect),
+                    self.assertRaises(KeyboardInterrupt),
+                ):
+                    self.submit()
+                (container,) = self.engine.containers.values()
+                self.assertEqual(
+                    container["status"], "exited" if effect is sent else "running"
+                )
+                # Recovery repeats a stop that never reached the container.
+                key = container["attempt_id"]
+                row = recovery.reconcile(self.db, self.engine, key)
+                self.assert_released(row, "TIMEOUT", 137)
+
+    def test_timeout_counts_after_an_earlier_hold(self) -> None:
         self.engine.timeout = True
         self.engine.on_start = lambda key: recovery.mark_lost(self.db, "worker")
-        with patch.object(self.engine, "stop", side_effect=RuntimeError):
-            held = self.submit()
-        attempts.hold(self.db, held["id"], "recovery unconfirmed")
-        held = attempts.fetch(self.db, held["id"])
-        self.assertEqual(
-            (held["phase"], held["reason"]), ("HOLD", attempts.TIMEOUT_HOLD)
-        )
-        self.engine.containers[held["container_id"]].update(
-            status="exited", exit_code=143
-        )
-        with exclusive(self.db.home, held["id"]):
-            row = runner.finish(self.db, self.engine, held["id"])
-        self.assertEqual(
-            (row["phase"], row["outcome"], row["exit_code"]),
-            ("RELEASED", "TIMEOUT", 143),
-        )
+        self.assert_released(self.submit(), "TIMEOUT", 137)
 
-    def test_controller_timeout_survives_a_controller_that_dies_next(self) -> None:
+    def test_only_a_stored_timeout_outranks_the_line_of_a_passing_test(self) -> None:
         start = self.engine.start
 
         def late_reply(*args) -> None:
             start(*args)  # The worker finishes and confirms a passing test.
             raise TimeoutError
 
-        for lost_worker in (False, True):
-            with self.subTest(lost_worker=lost_worker):
+        # A hold keeps its first cause, so a later timeout is not on record.
+        for held_before, outcome in ((False, "TIMEOUT"), (True, "SUCCEEDED")):
+            with self.subTest(held_before=held_before):
                 self.engine.on_start = lambda key: (
-                    recovery.mark_lost(self.db, "worker") if lost_worker else None
+                    recovery.mark_lost(self.db, "worker") if held_before else None
                 )
                 with (
                     patch.object(self.engine, "start", side_effect=late_reply),
@@ -339,91 +351,54 @@ class RunnerTests(unittest.TestCase):
                 row = recovery.reconcile(
                     Database(self.db.home), self.engine, container["attempt_id"]
                 )
-                self.assertEqual(
-                    (row["phase"], row["outcome"], row["exit_code"]),
-                    ("RELEASED", "TIMEOUT", 0),
-                )
+                self.assert_released(row, outcome, 0)
                 heartbeat(self.db, "worker")
 
     def test_cancellation_counts_until_the_outcome_is_stored(self) -> None:
-        conclude = attempts.conclude
+        conclude, write = attempts.conclude, self.db.write
+        rival = Database(self.db.home)
 
-        def cancelled_meanwhile(db, key, build) -> dict:
-            attempts.cancel(db, key)
-            return conclude(db, key, build)
+        def cancelled_at_the_lock(db, key, build) -> dict:
+            def cancel_first():
+                attempts.cancel(rival, key)
+                return write()
 
-        read_log = self.engine.read_log
+            with patch.object(db, "write", side_effect=cancel_first):
+                return conclude(db, key, build)
 
-        def cancelled_while_reading(cid: str) -> bytes:
+        with patch.object(attempts, "conclude", side_effect=cancelled_at_the_lock):
+            self.assert_released(self.submit(), "CANCELLED", 0)
+
+    def test_cancellation_while_the_log_is_read_needs_no_second_command(self) -> None:
+        """The cancelling process finds the lock taken and leaves the rest here."""
+        hold, read_log = attempts.hold, self.engine.read_log
+        rival = Database(self.db.home)
+
+        def cancel(cid: str) -> bytes:
             key = self.engine.containers[cid]["attempt_id"]
-            recovery.cancel(self.db, self.engine, key)
+            row = recovery.cancel(rival, self.engine, key)
+            self.assertEqual((row["phase"], row["cancel_requested"]), ("RUNNING", 1))
             return read_log(cid)
 
-        def cancelled_without_an_answer(cid: str) -> bytes:
-            cancelled_while_reading(cid)
+        def cancel_and_fail(cid: str) -> bytes:
+            cancel(cid)
             raise TimeoutError
 
-        for owner, name, effect in (
-            (attempts, "conclude", cancelled_meanwhile),
-            (self.engine, "read_log", cancelled_while_reading),
-            (self.engine, "read_log", cancelled_without_an_answer),
+        def cancel_before_the_hold(*args) -> None:
+            attempts.cancel(rival, args[1])
+            hold(*args)
+
+        for moment, read, store in (
+            ("during the read", cancel, hold),
+            ("during a failed read", cancel_and_fail, hold),
+            ("after a failed read", RuntimeError, cancel_before_the_hold),
         ):
             with (
-                self.subTest(effect.__name__),
-                patch.object(owner, name, side_effect=effect),
+                self.subTest(moment=moment),
+                patch.object(self.engine, "read_log", side_effect=read),
+                patch.object(attempts, "hold", side_effect=store),
             ):
-                row = self.submit()
-                self.assertEqual(
-                    (row["phase"], row["outcome"], row["exit_code"]),
-                    ("RELEASED", "CANCELLED", 0),
-                )
-
-        def cancelled_on_another_engine(cid: str) -> bytes:
-            cancelled_while_reading(cid)
-            self.engine.daemon_id = "replacement"
-            raise RuntimeError
-
-        self.engine.calls.clear()
-        with patch.object(
-            self.engine, "read_log", side_effect=cancelled_on_another_engine
-        ):
-            held = self.submit()
-        self.assert_held(held)
-        self.assertIsNone(held["terminal"])
-        self.assertNotIn("remove", self.engine.calls)
-
-    def test_recovery_sends_the_stop_that_the_controller_did_not(self) -> None:
-        self.engine.timeout = True
-        for failure in (RuntimeError, KeyboardInterrupt):
-            with self.subTest(failure=failure.__name__):
-                with (
-                    patch.object(self.engine, "stop", side_effect=failure),
-                    suppress(KeyboardInterrupt),
-                ):
-                    self.submit()
-                (container,) = self.engine.containers.values()
-                self.assertEqual(container["status"], "running")
-                row = recovery.reconcile(
-                    Database(self.db.home), self.engine, container["attempt_id"]
-                )
-                self.assertEqual(
-                    (row["phase"], row["outcome"], row["exit_code"]),
-                    ("RELEASED", "TIMEOUT", 137),
-                )
-
-    def test_no_other_code_decides_an_outcome(self) -> None:
-        attempt = {"cancel_requested": 0, "reason": None}
-        decided = {
-            code: outcome
-            for code in range(256)
-            if (outcome := runner._outcome(attempt, code, True)) != "UNKNOWN"
-        }
-        self.assertEqual(
-            decided, {0: "SUCCEEDED", 1: "FAILED", 2: "FAILED", 124: "TIMEOUT"}
-        )
-        self.assertEqual(
-            {runner._outcome(attempt, code, False) for code in range(256)}, {"UNKNOWN"}
-        )
+                self.assert_released(self.submit(), "CANCELLED", 0)
 
     def test_timeout_stops_and_observes_exit(self) -> None:
         self.engine.timeout = True

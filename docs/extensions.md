@@ -61,9 +61,9 @@ in Python does not add a CLI provider.
 The limits dictionary carries `cpus`, `memory_mb`, `pids`, and `timeout_s`.
 Inspection returns `daemon_id`, `attempt_id`, `container_id`, `status`
 (`created`, `running`, or `exited`) and integer `exit_code` in 0–255.
-Return the worker's own code: 0 when the test run passed, 1 when it failed,
-2 when it was killed or never started, and 124 at the worker's deadline. Never
-substitute a code that the worker did not produce.
+Return the container's exit code as observed, even if a signal or the engine
+produced it. Whether it is the worker's own code is a matter of the
+[result evidence](#result-evidence).
 Only an exited observation supplies terminal evidence. Raise `RuntimeError`,
 `OSError`, or `ValueError` for failed or ambiguous observations. Recovery
 can inspect and clean up without starting the workload again. The runner

@@ -10,6 +10,7 @@ from roplu.state.db import Database
 from roplu.state.locking import exclusive
 from roplu.execution.workload import revision
 
+_TIMEOUT_HOLD = "timeout pending terminal verification"
 _LAUNCH_HOLD = "dispatch unconfirmed"
 # What an exit code means once the worker's own line confirms it. The worker
 # exits 2 when its test run was killed and 124 at its own deadline.
@@ -43,6 +44,24 @@ def _artifact(attempt: dict[str, Any], terminal: dict[str, Any]) -> bytes:
     return json.dumps(result, sort_keys=True, separators=(",", ":")).encode()
 
 
+def _ended(attempt: dict[str, Any], timed_out: bool) -> str | None:
+    """Return the outcome if the operator or this controller ended the run."""
+    if attempt["cancel_requested"]:
+        return "CANCELLED"
+    if timed_out or attempt["reason"] == _TIMEOUT_HOLD:
+        return "TIMEOUT"
+    return None
+
+
+def _outcome(
+    attempt: dict[str, Any], timed_out: bool, code: int, confirmed: bool
+) -> str:
+    ended = _ended(attempt, timed_out)
+    if ended is not None:
+        return ended
+    return _WORKER_OUTCOMES.get(code, "UNKNOWN") if confirmed else "UNKNOWN"
+
+
 def _confirmed(backend: Backend, attempt: dict[str, Any], code: int) -> bool:
     """Find the line that the worker writes after its test run and before it exits.
 
@@ -53,6 +72,7 @@ def _confirmed(backend: Backend, attempt: dict[str, Any], code: int) -> bool:
     if not callable(read_log):
         return False
     log = read_log(attempt["container_id"])
+    _daemon(backend, attempt["daemon_id"])
     if not isinstance(log, bytes):
         raise ValueError("unverified log")
     line = json.dumps(
@@ -63,28 +83,17 @@ def _confirmed(backend: Backend, attempt: dict[str, Any], code: int) -> bool:
             "exit": code,
         },
         separators=(",", ":"),
-    )
+    ).encode()
+    # A worker reports one result. Two different ones would confirm neither.
+    result = line[: line.rindex(b":")]
     # Whatever follows the last newline is a line that was cut short.
-    return line.encode() in log.split(b"\n")[:-1]
+    complete = log.split(b"\n")[:-1]
+    return {entry for entry in complete if entry.startswith(result)} == {line}
 
 
-def _decided(attempt: dict[str, Any]) -> str | None:
-    """Return the outcome that nothing in the container can change any more."""
-    if attempt["cancel_requested"]:
-        return "CANCELLED"
-    return "TIMEOUT" if attempt["reason"] == attempts.TIMEOUT_HOLD else None
-
-
-def _needs_line(attempt: dict[str, Any], code: int) -> bool:
-    return code in _WORKER_OUTCOMES and _decided(attempt) is None
-
-
-def _outcome(attempt: dict[str, Any], code: int, confirmed: bool) -> str:
-    result = _WORKER_OUTCOMES.get(code, "UNKNOWN") if confirmed else "UNKNOWN"
-    return _decided(attempt) or result
-
-
-def _close(db: Database, backend: Backend, attempt: dict[str, Any]) -> None:
+def _close(
+    db: Database, backend: Backend, attempt: dict[str, Any], timed_out: bool
+) -> None:
     key, cid = attempt["id"], attempt["container_id"]
     if not cid:
         raise ValueError("missing container binding")
@@ -105,7 +114,7 @@ def _close(db: Database, backend: Backend, attempt: dict[str, Any]) -> None:
         state is not None
         and state.get("status") == "running"
         and terminal is None
-        and _decided(attempts.fetch(db, key))
+        and _ended(attempts.fetch(db, key), timed_out)
     ):
         # Also after a failed stop, or one that a lost controller never sent.
         backend.stop(key, cid)
@@ -120,18 +129,13 @@ def _close(db: Database, backend: Backend, attempt: dict[str, Any]) -> None:
         ):
             raise ValueError("unverified exit")
         if terminal is None:
-            confirmed = False
-            if _needs_line(attempts.fetch(db, key), code):
-                try:
-                    confirmed = _confirmed(backend, attempt, code)
-                except (OSError, RuntimeError, ValueError):
-                    # Hold for the log only while the line could still decide.
-                    if _needs_line(attempts.fetch(db, key), code):
-                        raise
-                _daemon(backend, identity["daemon_id"])
+            now = attempts.fetch(db, key)
+            possible = {_outcome(now, timed_out, code, line) for line in (True, False)}
+            # Read only if the line matters, because a failed read means HOLD.
+            confirmed = len(possible) > 1 and _confirmed(backend, attempt, code)
 
             def receipt(latest: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
-                outcome = _outcome(latest, code, confirmed)
+                outcome = _outcome(latest, timed_out, code, confirmed)
                 observed = {**identity, "exit_code": code, "outcome": outcome}
                 return observed, _artifact(latest, observed)
 
@@ -155,16 +159,21 @@ def finish(
     """Observe and clean up a bound attempt while the caller owns its lock."""
     if timed_out:
         # Store this before the stop, which can fail or outlive this process.
-        attempts.hold(db, attempt_id, attempts.TIMEOUT_HOLD)
-    attempt = attempts.fetch(db, attempt_id)
-    if attempt["phase"] == "RELEASED":
-        return attempt
-    try:
-        _close(db, backend, attempt)
-    except (OSError, RuntimeError, ValueError):
-        # Backend exception text can include local data. Keep a stable cause only.
-        attempts.hold(db, attempt_id, "terminal or cleanup unconfirmed")
-    return attempts.fetch(db, attempt_id)
+        attempts.hold(db, attempt_id, _TIMEOUT_HOLD)
+    while True:
+        attempt = attempts.fetch(db, attempt_id)
+        if attempt["phase"] == "RELEASED":
+            return attempt
+        try:
+            _close(db, backend, attempt, timed_out)
+        except (OSError, RuntimeError, ValueError):
+            # Backend exception text can include local data. Keep a stable cause only.
+            attempts.hold(db, attempt_id, "terminal or cleanup unconfirmed")
+        latest = attempts.fetch(db, attempt_id)
+        if latest["cancel_requested"] == attempt["cancel_requested"]:
+            return latest
+        # Whoever cancelled meanwhile left the rest to this owner. A cancelled
+        # attempt can need less evidence, so check once more.
 
 
 def _dispatch(

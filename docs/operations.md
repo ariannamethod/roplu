@@ -123,19 +123,22 @@ the input that the worker read and its exit code.
 Two facts decide the outcome before any exit code, in this order:
 
 1. A cancellation request: `CANCELLED`.
-2. The controller's own timeout: `TIMEOUT`.
+2. The controller's own timeout: `TIMEOUT`. The attempt is on `HOLD` from then
+   until the container has stopped.
 
 Otherwise Roplu looks in the log for the exact line that matches the attempt,
-its input and the exit code that the engine reports. A stored outcome is
-final. A later hold, cancellation request or failed cleanup does not change
-it.
+its input and the exit code that the engine reports. Two lines with different
+codes confirm neither. A stored outcome is final. A later hold, cancellation
+request or failed cleanup does not change it. A hold keeps its first cause. If
+a controller reaches its timeout during another hold and is then lost, that
+timeout is not on record and the line decides.
 
 | Exit code | What the matching line confirms | Outcome |
 | --- | --- | --- |
 | `0` | The test run passed. | `SUCCEEDED` |
-| `1` | The test run failed. Usually a test failed, but Node's test runner also exits with 1 when it fails itself. | `FAILED` |
-| `2` | The test run was killed before it finished. | `FAILED` |
-| `124` | The worker's deadline passed after it had accepted its input. The deadline also covers reading that input, so after a late input no test file may have started. | `TIMEOUT` |
+| `1` | The test run failed after every test file had started. Usually a test failed, but Node's test runner also exits with 1 when it fails itself. | `FAILED` |
+| `2` | The test run was killed after a test file had started. | `FAILED` |
+| `124` | The worker's deadline passed after a test file had started. | `TIMEOUT` |
 
 Without that line, or with any other code, the outcome is `UNKNOWN`. The
 record keeps the code and the slot is still released after cleanup. `UNKNOWN`
@@ -151,8 +154,9 @@ The outcome is still `UNKNOWN` in these cases:
 
 - The engine or the host went down before the engine recorded the exit, and
   the code that the engine reports later does not match the line.
-- The worker rejected its input, did not get all of it before its deadline,
-  or could not start the test run.
+- The worker had no result to confirm. It exits with 2 and writes no line if
+  it rejects its input, cannot start every test file, or loses its test runner
+  or reaches its deadline before the first test file starts.
 - Other output pushed the line out of the log, which holds about 16 KB.
 - The log took no data for a second. The worker then exits without the line.
 - Version 0.3.2 or earlier created the container, without a log, and had not
@@ -168,11 +172,10 @@ Docker writes an exit code itself when it crashes and loses track of a
 container. Current releases write 255. Docker Engine 24.0.0 to 24.0.2 writes
 0, which looks like a passing test, so preflight refuses those releases for
 new work ([moby/moby#45801](https://github.com/moby/moby/pull/45801)).
-Roplu checks the release only before it starts a test, so do not install one
-of them while attempts are pending. Attempts that already started there can
-still be reconciled, and a fleet plan can still drain the host. If the engine
-crashed during a run there, do not rely on a `SUCCEEDED` that Roplu 0.3.2 or
-earlier recorded.
+If one takes over during a run, the worker's line still exposes such a 0.
+Attempts that already started there can still be reconciled, and a fleet plan
+can still drain the host. If the engine crashed during a run there, do not
+rely on a `SUCCEEDED` that Roplu 0.3.2 or earlier recorded.
 
 `pids` must be at least 20 to start a test. With fewer processes and threads
 the worker cannot run even one trivial test file: it hangs or fails without

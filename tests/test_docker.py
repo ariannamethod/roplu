@@ -252,3 +252,9 @@ class DockerTests(unittest.TestCase):
             with self.subTest(pids=pids), self.assertRaises(ValueError):
                 self.engine.create(ATTEMPT, {**LIMITS, "pids": pids})
         self.cli.assert_not_called()
+        for pids in (20, 1024):
+            with self.subTest(pids=pids):
+                self.cli.side_effect = ["daemon", CID, "daemon"]
+                self.engine.create(ATTEMPT, {**LIMITS, "pids": pids})
+                args = self.cli.call_args_list[-2].args
+                self.assertIn(f"--pids-limit={pids}", args)

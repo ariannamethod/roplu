@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from fake_engine import worker_line
-from roplu.execution import recovery, runner
+from roplu.execution import attempts, recovery, runner
 from roplu.execution.docker import Docker
 from roplu.execution.local_engine import LocalEngine
 from roplu.execution.workload import demo
@@ -26,7 +26,7 @@ class ScriptedCli:
     """Hold one container in memory and answer the CLI calls of the backend."""
 
     def __init__(self) -> None:
-        self.version = "24.0.3"
+        self.identity, self.version = "daemon", "24.0.3"
         self.online = True
         self.status: str | None = None
         self.code = 0
@@ -42,9 +42,9 @@ class ScriptedCli:
             raise RuntimeError("Docker info failed or returned excessive metadata")
         if args[0] == "info":
             if args[-1] == "{{.ID}}":
-                return "daemon"
+                return self.identity
             self.asked[-1] = "info version"
-            return json.dumps(["daemon", self.version])
+            return json.dumps([self.identity, self.version])
         if args[0] == "image":
             return "linux/amd64"
         action = args[1]
@@ -147,6 +147,34 @@ class UnwatchedExitTests(unittest.TestCase):
                 self.assertEqual(self.cli.asked.count("container rm"), 1)
                 with self.assertRaisesRegex(RuntimeError, "24.0.3"):
                     self.submit()
+
+    def test_affected_release_that_took_over_unnoticed(self) -> None:
+        # The engine was replaced and restarted between two calls of the controller.
+        for line, outcome in ((None, "UNKNOWN"), (1, "UNKNOWN"), (0, "SUCCEEDED")):
+            with self.subTest(line=line):
+
+                def take_over(line: int | None = line) -> None:
+                    self.cli.version = "24.0.2"
+                    self.cli.finish(0, line=line)
+
+                self.cli.version = "24.0.3"
+                self.cli.on_start = take_over
+                self.assert_closed(self.submit(), outcome, 0)
+
+    def test_cancellation_does_not_hide_a_replaced_engine(self) -> None:
+        def replace_engine(*args: str) -> bytes:
+            attempts.cancel(self.db, self.cli.attempt)
+            self.cli.identity = "replacement"
+            raise RuntimeError
+
+        self.cli.on_start = lambda: self.cli.finish(0, line=0)
+        with patch.object(LocalEngine, "output", side_effect=replace_engine):
+            held = self.submit()
+        self.assert_held(held)
+        self.assertTrue(held["cancel_requested"])
+        self.assertNotIn("container rm", self.cli.asked)
+        self.cli.identity = "daemon"
+        self.assert_closed(self.reconcile(held["id"]), "CANCELLED", 0)
 
     def test_lost_connection_is_not_a_timed_out_test(self) -> None:
         def lose_connection() -> None:
