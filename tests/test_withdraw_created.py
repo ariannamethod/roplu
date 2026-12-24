@@ -152,6 +152,25 @@ class WithdrawalRecoveryTests(unittest.TestCase):
         self.assert_released(self.withdraw(), cid)
         self.assertEqual(self.engine.calls.count("create"), 1)
 
+    def test_cancellation_during_a_failed_lookup_gets_a_second_look(self) -> None:
+        attempts.starting(self.db, self.key)
+        cid = self.engine.create(self.key, self.limits)
+        attempts.hold(self.db, self.key, "dispatch unconfirmed")
+        rival, inspect = Database(self.db.home), self.engine.inspect
+
+        def lose_reply(key: str, container_id: str | None) -> dict | None:
+            if attempts.fetch(rival, key)["cancel_requested"]:
+                return inspect(key, container_id)
+            recovery.cancel(rival, self.engine, key)
+            raise OSError("disconnected")
+
+        with patch.object(self.engine, "inspect", side_effect=lose_reply):
+            row = recovery.reconcile(self.db, self.engine, self.key)
+        # The first look failed. Only the second one can name the container.
+        self.assertEqual((row["container_id"], row["cancel_requested"]), (cid, 1))
+        self.assertIsNone(self.assert_pending()["terminal"])
+        self.assert_released(self.withdraw(), cid)
+
     def test_lock_or_prior_start_authorization_prevents_engine_access(self) -> None:
         self.create()
         before = self.engine.calls.copy()
