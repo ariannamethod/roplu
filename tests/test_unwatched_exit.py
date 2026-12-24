@@ -148,17 +148,16 @@ class UnwatchedExitTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "24.0.3"):
                     self.submit()
 
-    def test_affected_release_that_took_over_unnoticed(self) -> None:
-        # The engine was replaced and restarted between two calls of the controller.
+    def test_invented_zero_after_a_run_that_seemed_normal(self) -> None:
+        # The engine crashed and came back between two calls of the controller, so
+        # nothing but the line can tell.
         for line, outcome in ((None, "UNKNOWN"), (1, "UNKNOWN"), (0, "SUCCEEDED")):
             with self.subTest(line=line):
 
-                def take_over(line: int | None = line) -> None:
-                    self.cli.version = "24.0.2"
+                def crash_unnoticed(line: int | None = line) -> None:
                     self.cli.finish(0, line=line)
 
-                self.cli.version = "24.0.3"
-                self.cli.on_start = take_over
+                self.cli.on_start = crash_unnoticed
                 self.assert_closed(self.submit(), outcome, 0)
 
     def test_cancellation_does_not_hide_a_replaced_engine(self) -> None:

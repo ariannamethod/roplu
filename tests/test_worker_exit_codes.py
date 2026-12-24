@@ -17,7 +17,24 @@ from roplu.execution import workload
 
 WORKER = Path(__file__).resolve().parents[1] / "src/roplu/worker.cjs"
 ATTEMPT = "a" * 32
-SLOW = "setTimeout(() => {}, 30000)"
+# Report that the test file runs, then keep it running.
+SLOW = "require('node:fs').writeFileSync('../started', ''); setTimeout(() => {}, 30000)"
+# Loaded before the worker. A deadline of 7 s, its first timer, then passes as
+# soon as something reports a start. The speed of this machine decides nothing.
+DEADLINE = """
+const { existsSync } = require('node:fs');
+const wait = setTimeout;
+if (process.env.ROPLU_TIMEOUT_S === '7') globalThis.setTimeout = (fire, ms) => {
+  globalThis.setTimeout = wait;
+  if (ms !== 7000) throw new Error('not the deadline');
+  const poll = setInterval(() => {
+    if (!existsSync('started')) return;
+    clearInterval(poll);
+    fire();
+  }, 5);
+  return poll;
+};
+"""
 # Loaded into the worker and by it into Node's test runner, but not into a test.
 IN_RUNNER = """
 const child = require('node:child_process');
@@ -91,6 +108,8 @@ class WorkerExitCodeTests(unittest.TestCase):
         stdout: int | IO[bytes] = subprocess.PIPE,
         preload: str = "",
     ) -> subprocess.Popen:
+        for name in ("started", "go"):
+            Path(self.cwd, name).unlink(missing_ok=True)
         env = {"ROPLU_TIMEOUT_S": str(timeout_s)}
         if attempt:
             env["ROPLU_ATTEMPT"] = attempt
@@ -128,6 +147,9 @@ class WorkerExitCodeTests(unittest.TestCase):
     def test_line_confirms_the_code_of_a_finished_test_run(self) -> None:
         self.check(one_test("console.log('test output')"), 0, line=True)
         self.check(one_test("throw new Error('test output')"), 1, line=True)
+        # A helper file has no process of its own that could report a start.
+        files = {"a.test.cjs": "require('./helper.cjs')", "helper.cjs": "0"}
+        self.check(workload.encode(files), 0, line=True)
 
     def test_line_names_the_input_as_received(self) -> None:
         # Valid, but not the way Roplu or JSON.stringify would write it.
@@ -175,11 +197,13 @@ class WorkerExitCodeTests(unittest.TestCase):
 
     def test_deadline_counts_as_a_timeout_only_after_a_test_file_started(self) -> None:
         files = workload.encode({"a.test.cjs": SLOW, "b.test.cjs": "0"})
-        self.check(files, 124, line=True, timeout_s=2)
-        hang = (
-            IN_RUNNER % "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)"
-        )
-        self.check(one_test("0"), 2, line=False, timeout_s=2, preload=hang)
+        self.check(files, 124, line=True, timeout_s=7, preload=DEADLINE)
+        hang = """{
+          require('node:fs').writeFileSync('../started', '');
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+        }"""
+        hanging = DEADLINE + IN_RUNNER % hang
+        self.check(one_test("0"), 2, line=False, timeout_s=7, preload=hanging)
         process = self.start(timeout_s=1)
         assert process.stdin is not None and process.stdout is not None
         process.stdin.write(one_test("0"))
@@ -216,8 +240,7 @@ class WorkerExitCodeTests(unittest.TestCase):
                             fill(writer)
                         else:
                             end.close()
-                        limit = 1 if code == 124 else 30
-                        process = self.start(timeout_s=limit, stdout=pipe)
+                        process = self.start(7, stdout=pipe, preload=DEADLINE)
                         _, errors = process.communicate(one_test(source), timeout=60)
                         self.assertEqual((process.returncode, errors), (code, b""))
 
@@ -233,8 +256,6 @@ class WorkerExitCodeTests(unittest.TestCase):
         cwd, payload = Path(self.cwd), one_test(WAITING)
         for first, code in (("deadline", 124), ("test run", 0)):
             with self.subTest(first=first):
-                for name in ("started", "go"):
-                    (cwd / name).unlink(missing_ok=True)
                 reader, writer = os.pipe()
                 with os.fdopen(reader, "rb") as log, os.fdopen(writer, "wb") as pipe:
                     fill(writer)

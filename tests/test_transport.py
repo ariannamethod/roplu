@@ -58,6 +58,18 @@ class TransportTests(unittest.TestCase):
             engine.output("container", "logs")
 
     @patch("subprocess.run")
+    def test_attached_start_gets_the_input_and_its_own_limit(self, run):
+        run.return_value = CompletedProcess([], 0, b"first")
+        engine = LocalEngine()
+        # The CLI exits like the test here, so 1 is not a failed start.
+        run.return_value = CompletedProcess([], 1)
+        options = dict(payload=b"input", timeout=60, attach=True)
+        self.assertEqual(engine.command("container", "start", **options), "")
+        given = run.call_args.kwargs
+        self.assertEqual((given["input"], given["timeout"]), (b"input", 60))
+        self.assertEqual((given["stdout"], given["stderr"]), (DEVNULL, DEVNULL))
+
+    @patch("subprocess.run")
     def test_failures_are_unknown(self, run):
         for effect, exc in [
             (TimeoutExpired([], 10), TimeoutError),

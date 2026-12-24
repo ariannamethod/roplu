@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -336,16 +337,22 @@ class RunnerTests(unittest.TestCase):
             start(*args)  # The worker finishes and confirms a passing test.
             raise TimeoutError
 
-        # A hold keeps its first cause, so a later timeout is not on record.
-        for held_before, outcome in ((False, "TIMEOUT"), (True, "SUCCEEDED")):
-            with self.subTest(held_before=held_before):
+        # A hold keeps its first cause, so a later timeout is not on record. The
+        # controller is then lost, or it survives but cannot confirm the stop.
+        for held_before, failure, outcome in (
+            (False, KeyboardInterrupt, "TIMEOUT"),
+            (False, RuntimeError, "TIMEOUT"),
+            (True, KeyboardInterrupt, "SUCCEEDED"),
+            (True, RuntimeError, "SUCCEEDED"),
+        ):
+            with self.subTest(held_before=held_before, failure=failure):
                 self.engine.on_start = lambda key: (
                     recovery.mark_lost(self.db, "worker") if held_before else None
                 )
                 with (
                     patch.object(self.engine, "start", side_effect=late_reply),
-                    patch.object(self.engine, "inspect", side_effect=KeyboardInterrupt),
-                    self.assertRaises(KeyboardInterrupt),
+                    patch.object(self.engine, "inspect", side_effect=failure),
+                    suppress(KeyboardInterrupt),
                 ):
                     self.submit()
                 (container,) = self.engine.containers.values()

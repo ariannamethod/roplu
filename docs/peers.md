@@ -16,7 +16,7 @@ roplu --home "$state" --json peer enroll lab-one --platform debian --ssh lab-hos
 roplu --home "$state" --json peer list
 ```
 
-Expect one peer with a recent heartbeat. For a NAS, select `--platform nas`. An unconfirmed enrollment must be retried with the same name, platform and destination. If the retry or a later heartbeat stays unconfirmed, run [doctor](doctor.md) on the Docker machine. An engine that doctor refuses is refused here too, without a reason in the reply. A different pairing or Docker daemon is refused. Never clone the live database or enroll a replacement to recover a lost reply.
+Expect one peer with a recent heartbeat. For a NAS, select `--platform nas`. An unconfirmed enrollment must be retried with the same name, platform and destination. If the retry, a later heartbeat or `peer resume` stays unconfirmed, run [doctor](doctor.md) on the Docker machine. An engine that doctor refuses is refused here too, without a reason in the reply. A different pairing or Docker daemon is refused. Never clone the live database or enroll a replacement to recover a lost reply.
 
 ## 2. Run one example
 

@@ -130,9 +130,10 @@ Otherwise Roplu looks in the log for the exact line that matches the attempt,
 its input and the exit code that the engine reports. Two lines with different
 codes confirm neither. A stored outcome is final. A later hold, cancellation
 request or failed cleanup does not change it. A hold keeps its first cause. If
-a controller reaches its timeout during another hold and is then lost, that
-timeout is not on record, so recovery does not stop the container. Either the
-worker's own deadline ends it and the line decides, or `cancel` ends it.
+a controller reaches its timeout during another hold and is then lost or cannot
+confirm the stop, that timeout is not on record, so recovery does not stop the
+container. Either the worker's own deadline ends it and the line decides, or
+`cancel` ends it.
 
 | Exit code | What the matching line confirms | Outcome |
 | --- | --- | --- |
