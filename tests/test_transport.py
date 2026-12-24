@@ -46,6 +46,16 @@ class TransportTests(unittest.TestCase):
         self.assertGreater(kwargs["timeout"], 0)
 
     @patch("subprocess.run")
+    def test_output_keeps_every_byte_and_refuses_an_oversized_answer(self, run):
+        run.return_value = CompletedProcess([], 0, b"first")
+        engine = LocalEngine()
+        run.return_value = CompletedProcess([], 0, b"  \xff \n\n")
+        self.assertEqual(engine.output("container", "logs"), b"  \xff \n\n")
+        run.return_value = CompletedProcess([], 0, b"\n" * 65537)
+        with self.assertRaises(RuntimeError):
+            engine.output("container", "logs")
+
+    @patch("subprocess.run")
     def test_failures_are_unknown(self, run):
         for effect, exc in [
             (TimeoutExpired([], 10), TimeoutError),

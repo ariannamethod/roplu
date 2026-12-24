@@ -400,6 +400,7 @@ class PeerTests(unittest.TestCase):
 
     def test_unknown_is_inconclusive_even_after_release(self):
         self.exchange("enroll")
+        self.engine.log = b""  # Without the worker's line, its exit proves nothing.
         start = self.engine.start
 
         def lost(*args):

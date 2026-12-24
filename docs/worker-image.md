@@ -13,13 +13,19 @@ also sets `ROPLU_TIMEOUT_S` explicitly to the configured integer (1–3600
 seconds). The standalone worker defaults to 30 seconds. The test runner
 gets an empty environment.
 
+The host also sets `ROPLU_ATTEMPT` to the attempt ID. The worker then writes
+[one line with its result](operations.md#what-an-exit-code-proves) to stdout
+before it exits. If stdout takes no data for a second, the worker exits with
+the same code and without the line. Without that variable it writes nothing.
+
 The worker starts its own timer before reading stdin. Waiting for EOF and
 running all tests share one budget. When the timer expires, the worker exits
 with 124 if it had accepted its input, or with 2 if the input was still
 incomplete. This also ends a container whose controller disappeared.
-Reconciliation then records `UNKNOWN`, because nobody observed that end, or
-`CANCELLED` if a cancellation was requested. In the required private
-PID namespace, Docker's init exits with the worker and the container stops.
+Reconciliation then records `TIMEOUT` if the worker's line confirms the 124,
+`CANCELLED` if a cancellation was requested, or else `UNKNOWN`. In the
+required private PID namespace, Docker's init exits with the worker and the
+container stops.
 Run the worker only in a container with this isolation.
 
 Elapsed time alone never releases a slot. After lost contact, keep the

@@ -157,6 +157,17 @@ class LocalEngine:
         attach: bool = False,
     ) -> str:
         """Request only fixed, small projections. Attached test output is discarded."""
+        output = self.output(*args, payload=payload, timeout=timeout, attach=attach)
+        return output.decode("utf-8").strip()
+
+    def output(
+        self,
+        *args: str,
+        payload: bytes | None = None,
+        timeout: int = 10,
+        attach: bool = False,
+    ) -> bytes:
+        """Return a small answer exactly as the CLI printed it."""
         try:
             result = subprocess.run(
                 [*self._cli, *args],
@@ -174,9 +185,9 @@ class LocalEngine:
             raise RuntimeError("Docker CLI unavailable") from None
         if attach:
             # A test failure can also yield a nonzero CLI status. Always inspect.
-            return ""
+            return b""
         if result.returncode or len(result.stdout) > 65536:
             raise RuntimeError(
                 f"Docker {args[0]} failed or returned excessive metadata"
             )
-        return result.stdout.decode("utf-8").strip()
+        return result.stdout

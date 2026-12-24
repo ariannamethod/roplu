@@ -2,6 +2,7 @@
 'use strict';
 
 const { spawn } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const { once } = require('node:events');
 const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
@@ -9,6 +10,24 @@ const { join } = require('node:path');
 const MAX_BYTES = 256 * 1024;
 const MAX_FILES = 32;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,93}\.cjs$/;
+// The longest that a log which takes no data can delay the exit.
+const LOG_MS = 1000;
+
+// The digest of the input, set only after all of it was read and accepted.
+let accepted;
+
+// An exit code can also come from a signal or from an engine that lost track of
+// the container. This line tells the host which code the worker itself chose, for
+// which attempt and which input. The code never depends on the line: if the log
+// is closed or full, the worker exits without it. The first call wins.
+function finish(code) {
+  const leave = () => process.exit(code);
+  const attempt = process.env.ROPLU_ATTEMPT;
+  if (!attempt || !accepted) return leave();
+  setTimeout(leave, LOG_MS);
+  const line = JSON.stringify({ roplu: 1, attempt, input: accepted, exit: code });
+  process.stdout.write(line + '\n', leave);
+}
 
 async function readSnapshot() {
   const input = Buffer.alloc(MAX_BYTES);
@@ -17,8 +36,8 @@ async function readSnapshot() {
     if (used + chunk.length > MAX_BYTES) throw new Error();
     used += chunk.copy(input, used);
   }
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(input.subarray(0, used));
-  const files = JSON.parse(text);
+  const bytes = input.subarray(0, used);
+  const files = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   if (!files || typeof files !== 'object' || Array.isArray(files)) throw new Error();
   const names = Object.keys(files).sort();
   if (names.length > MAX_FILES) throw new Error();
@@ -29,6 +48,7 @@ async function readSnapshot() {
   }
   const tests = names.filter(name => name.endsWith('.test.cjs'));
   if (!tests.length) throw new Error();
+  accepted = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
   return { files, names, tests };
 }
 
@@ -61,16 +81,10 @@ async function run() {
   // Cover a stalled stdin as well as the test runner. When this entrypoint
   // exits, Docker's init exits too, ending the private PID namespace. Until the
   // input is accepted no test runs, so that deadline is not a test timeout.
-  let accepted = false;
-  const deadline = setTimeout(() => process.exit(accepted ? 124 : 2), Number(seconds) * 1000);
-  try {
-    const snapshot = await readSnapshot();
-    accepted = true;
-    return await runTests(snapshot);
-  } finally {
-    clearTimeout(deadline);
-  }
+  setTimeout(() => finish(accepted ? 124 : 2), Number(seconds) * 1000);
+  return runTests(await readSnapshot());
 }
 
-// Only exit status crosses the wrapper boundary.
-run().then(code => { process.exitCode = code; }).catch(() => { process.exitCode = 2; });
+// Only the exit status and the line above leave the worker, no test output.
+// Without a finished test run there is no result to confirm, so no line either.
+run().then(finish, () => process.exit(2));

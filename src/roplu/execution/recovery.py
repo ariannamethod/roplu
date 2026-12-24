@@ -127,7 +127,8 @@ def _recover(
             ):
                 return _settle_created(db, backend, attempt)
             if attempt["phase"] in ("RESERVED", "STARTING", "RUNNING"):
-                # Without an attached owner we cannot attest to stdin delivery.
+                # Without an attached owner only the worker's own line can show
+                # that it received the whole input.
                 attempts.hold(db, key, runner._LAUNCH_HOLD)
             if attempt["container_id"] is None:
                 _discover(db, backend, attempt)

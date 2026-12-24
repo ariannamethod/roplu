@@ -112,7 +112,10 @@ class RecoveryTests(unittest.TestCase):
         self.assert_held(held)
         self.assertEqual(held["container_id"], cid)
         closed = self.restart(key)
-        self.assertEqual((closed["phase"], closed["outcome"]), ("RELEASED", "UNKNOWN"))
+        # The worker had finished and left its line before contact was lost.
+        self.assertEqual(
+            (closed["phase"], closed["outcome"]), ("RELEASED", "SUCCEEDED")
+        )
         self.assertEqual(self.engine.calls.count("start"), 1)
         self.assert_held(self.restart(extra))
 

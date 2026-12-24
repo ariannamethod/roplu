@@ -1,4 +1,4 @@
-"""Run the real worker under the local Node and check what each exit code means."""
+"""Run the real worker under the local Node. Check each exit code and its line."""
 
 import os
 import shutil
@@ -7,10 +7,14 @@ import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import IO
 
+from fake_engine import worker_line
 from roplu.execution import workload
 
 WORKER = Path(__file__).resolve().parents[1] / "src/roplu/worker.cjs"
+ATTEMPT = "a" * 32
+SLOW = "setTimeout(() => {}, 30000)"
 
 
 def local_node() -> str | None:
@@ -32,19 +36,39 @@ def one_test(source: str) -> bytes:
     return workload.encode({"job.test.cjs": source})
 
 
+def fill(writer: int) -> None:
+    """Leave no room for even one more byte in a pipe."""
+    os.set_blocking(writer, False)
+    for size in (4096, 1):
+        try:
+            while True:
+                os.write(writer, b"x" * size)
+        except BlockingIOError:
+            pass
+    os.set_blocking(writer, True)
+
+
 @unittest.skipUnless(NODE, "Node 22+ required")
 class WorkerExitCodeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.cwd = self.enterContext(TemporaryDirectory())
 
-    def start(self, timeout_s: int = 30) -> subprocess.Popen:
+    def start(
+        self,
+        timeout_s: int = 30,
+        attempt: str = ATTEMPT,
+        stdout: int | IO[bytes] = subprocess.PIPE,
+    ) -> subprocess.Popen:
+        env = {"ROPLU_TIMEOUT_S": str(timeout_s)}
+        if attempt:
+            env["ROPLU_ATTEMPT"] = attempt
         process = subprocess.Popen(
             [str(NODE), str(WORKER)],
             stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stdout=stdout,
+            stderr=subprocess.PIPE,
             cwd=self.cwd,
-            env={"ROPLU_TIMEOUT_S": str(timeout_s)},
+            env=env,
             start_new_session=True,
         )
         self.addCleanup(process.communicate)
@@ -58,14 +82,19 @@ class WorkerExitCodeTests(unittest.TestCase):
         except ProcessLookupError:
             pass
 
-    def check(self, payload: bytes, code: int, **options) -> None:
+    def check(self, payload: bytes, code: int, line: bool, **options) -> None:
         process = self.start(**options)
-        output, _ = process.communicate(payload, timeout=60)
-        self.assertEqual((process.returncode, output), (code, b""))
+        output, errors = process.communicate(payload, timeout=60)
+        expected = worker_line(ATTEMPT, payload, code) if line else b""
+        self.assertEqual((process.returncode, output, errors), (code, expected, b""))
 
-    def test_code_of_a_finished_test_run(self) -> None:
-        self.check(one_test("console.log('test output')"), 0)
-        self.check(one_test("throw new Error('test output')"), 1)
+    def test_line_confirms_the_code_of_a_finished_test_run(self) -> None:
+        self.check(one_test("console.log('test output')"), 0, line=True)
+        self.check(one_test("throw new Error('test output')"), 1, line=True)
+
+    def test_line_names_the_input_as_received(self) -> None:
+        # Valid, but not the way Roplu or JSON.stringify would write it.
+        self.check(b' { "job.test.cjs" : "\\u0030" }\n', 0, line=True)
 
     def test_rejected_input_never_looks_like_a_test_result(self) -> None:
         for payload in (
@@ -79,20 +108,28 @@ class WorkerExitCodeTests(unittest.TestCase):
             b'{"job.test.cjs":"\xff"}',
         ):
             with self.subTest(payload=payload):
-                self.check(payload, 2)
+                self.check(payload, 2, line=False)
 
-    def test_lost_test_runner_is_not_a_test_failure(self) -> None:
+    def test_killed_test_runner_is_confirmed_as_such(self) -> None:
         # The test runner is the parent of each test file.
-        self.check(one_test("process.kill(process.ppid, 'SIGKILL')"), 2)
+        self.check(one_test("process.kill(process.ppid, 'SIGKILL')"), 2, line=True)
+
+    def test_run_that_could_not_start_leaves_no_line(self) -> None:
+        os.chmod(self.cwd, 0o555)
+        self.addCleanup(os.chmod, self.cwd, 0o755)
+        if os.access(self.cwd, os.W_OK):
+            self.skipTest("root ignores directory modes")
+        self.check(one_test("0"), 2, line=False)
 
     def test_deadline_counts_as_a_timeout_only_after_the_input(self) -> None:
-        self.check(one_test("setTimeout(() => {}, 30000)"), 124, timeout_s=1)
+        self.check(one_test(SLOW), 124, line=True, timeout_s=1)
         process = self.start(timeout_s=1)
-        assert process.stdin is not None
+        assert process.stdin is not None and process.stdout is not None
         process.stdin.write(one_test("0"))
         process.stdin.flush()
         # Without an end of input, the worker cannot know that it has all of it.
         self.assertEqual(process.wait(timeout=60), 2)
+        self.assertEqual(process.stdout.read(), b"")
 
     @unittest.skipIf(os.geteuid() == 0, "root ignores directory modes")
     def test_failed_cleanup_keeps_the_test_result(self) -> None:
@@ -102,9 +139,34 @@ class WorkerExitCodeTests(unittest.TestCase):
             "fs.chmodSync('kept', 0o555);"
         )
         self.addCleanup(self.unlock)
-        self.check(one_test(source), 0)
-        self.check(one_test(source + "throw new Error()"), 1)
+        self.check(one_test(source), 0, line=True)
+        self.check(one_test(source + "throw new Error()"), 1, line=True)
 
     def unlock(self) -> None:
         for path in Path(self.cwd).rglob("kept"):
             path.chmod(0o755)
+
+    def test_log_that_takes_no_data_changes_no_exit_code(self) -> None:
+        for log in ("closed", "full"):
+            for source, code in (("0", 0), ("throw new Error()", 1), (SLOW, 124)):
+                with self.subTest(log=log, code=code):
+                    reader, writer = os.pipe()
+                    with (
+                        os.fdopen(reader, "rb") as end,
+                        os.fdopen(writer, "wb") as pipe,
+                    ):
+                        if log == "full":
+                            fill(writer)
+                        else:
+                            end.close()
+                        limit = 1 if code == 124 else 30
+                        process = self.start(timeout_s=limit, stdout=pipe)
+                        _, errors = process.communicate(one_test(source), timeout=60)
+                        self.assertEqual((process.returncode, errors), (code, b""))
+
+    def test_worker_without_an_attempt_stays_silent(self) -> None:
+        self.check(one_test("0"), 0, line=False, attempt="")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -11,9 +11,9 @@ from roplu.state.locking import exclusive
 from roplu.execution.workload import revision
 
 _LAUNCH_HOLD = "dispatch unconfirmed"
-# The worker exits 1 when its test run fails and 124 at its own deadline. Any
-# other nonzero code may come from the engine, a signal or a rejected input.
-_WORKER_OUTCOMES = {0: "SUCCEEDED", 1: "FAILED", 124: "TIMEOUT"}
+# What an exit code means once the worker's own line confirms it. The worker
+# exits 2 when its test run was killed and 124 at its own deadline.
+_WORKER_OUTCOMES = {0: "SUCCEEDED", 1: "FAILED", 2: "FAILED", 124: "TIMEOUT"}
 
 
 def _daemon(backend: Backend, expected: str) -> None:
@@ -43,16 +43,39 @@ def _artifact(attempt: dict[str, Any], terminal: dict[str, Any]) -> bytes:
     return json.dumps(result, sort_keys=True, separators=(",", ":")).encode()
 
 
-def _outcome(attempt: dict[str, Any], timed_out: bool, code: int) -> str:
+def _confirmed(backend: Backend, attempt: dict[str, Any], code: int) -> bool:
+    """Find the line that the worker writes after its test run and before it exits.
+
+    An exit code can also come from a signal or from the engine. The line binds it
+    to this attempt and its complete input, even if the attached client was lost.
+    """
+    read_log = getattr(backend, "read_log", None)
+    if not callable(read_log):
+        return False
+    _daemon(backend, attempt["daemon_id"])
+    log = read_log(attempt["container_id"])
+    _daemon(backend, attempt["daemon_id"])
+    if not isinstance(log, bytes):
+        raise ValueError("unverified log")
+    line = json.dumps(
+        {
+            "roplu": 1,
+            "attempt": attempt["id"],
+            "input": attempt["input_revision"],
+            "exit": code,
+        },
+        separators=(",", ":"),
+    )
+    # Whatever follows the last newline is a line that was cut short.
+    return line.encode() in log.split(b"\n")[:-1]
+
+
+def _outcome(attempt: dict[str, Any], code: int, confirmed: bool) -> str:
     if attempt["cancel_requested"]:
         return "CANCELLED"
-    if timed_out or attempt["reason"] == attempts.TIMEOUT_HOLD:
+    if attempt["reason"] == attempts.TIMEOUT_HOLD:
         return "TIMEOUT"
-    if attempt["phase"] == "HOLD":
-        # Something was lost before anyone observed the end. If that was the engine,
-        # the code can be its own invention. Some releases report 0 after a crash.
-        return "UNKNOWN"
-    return _WORKER_OUTCOMES.get(code, "UNKNOWN")
+    return _WORKER_OUTCOMES.get(code, "UNKNOWN") if confirmed else "UNKNOWN"
 
 
 def _close(
@@ -96,11 +119,15 @@ def _close(
         ):
             raise ValueError("unverified exit")
         if terminal is None:
+            # Ask for the log only if the worker's line would change the outcome.
+            current = attempts.fetch(db, key)
+            matters = _outcome(current, code, True) != _outcome(current, code, False)
+            confirmed = matters and _confirmed(backend, current, code)
 
-            def receipt(current: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
-                outcome = _outcome(current, timed_out, code)
+            def receipt(latest: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
+                outcome = _outcome(latest, code, confirmed)
                 observed = {**identity, "exit_code": code, "outcome": outcome}
-                return observed, _artifact(current, observed)
+                return observed, _artifact(latest, observed)
 
             terminal = attempts.conclude(db, key, receipt)
         elif terminal["exit_code"] != code:
@@ -120,6 +147,9 @@ def finish(
     db: Database, backend: Backend, attempt_id: str, *, timed_out: bool = False
 ) -> dict[str, Any]:
     """Observe and clean up a bound attempt while the caller owns its lock."""
+    if timed_out:
+        # Store this before the stop, which can fail or outlive this process.
+        attempts.hold(db, attempt_id, attempts.TIMEOUT_HOLD)
     attempt = attempts.fetch(db, attempt_id)
     if attempt["phase"] == "RELEASED":
         return attempt
@@ -127,10 +157,7 @@ def finish(
         _close(db, backend, attempt, timed_out)
     except (OSError, RuntimeError, ValueError):
         # Backend exception text can include local data. Keep a stable cause only.
-        reason = (
-            attempts.TIMEOUT_HOLD if timed_out else "terminal or cleanup unconfirmed"
-        )
-        attempts.hold(db, attempt_id, reason)
+        attempts.hold(db, attempt_id, "terminal or cleanup unconfirmed")
     return attempts.fetch(db, attempt_id)
 
 

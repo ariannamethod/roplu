@@ -114,28 +114,53 @@ the test result unresolved. For execution commands, exit 1 can mean released
 
 ### What an exit code proves
 
-Three facts decide the outcome before any exit code, in this order:
+An exit code alone proves little. A signal, a rejected input or the engine
+itself can also end a container. After its test run the worker therefore
+writes one line to the container's log. It names the attempt, the digest of
+the input that the worker read and its exit code.
+
+Two facts decide the outcome before any exit code, in this order:
 
 1. A cancellation request: `CANCELLED`.
 2. The controller's own timeout: `TIMEOUT`.
-3. A hold that began before anyone observed the end, for example after a lost
-   dispatch, a lost worker or an unreachable engine: `UNKNOWN`.
 
-Otherwise the container's `exit_code` decides. A stored outcome is final. A
-later hold, cancellation request or failed cleanup does not change it.
+Otherwise Roplu looks in the log for the exact line that matches the attempt,
+its input and the exit code that the engine reports. A stored outcome is
+final. A later hold, cancellation request or failed cleanup does not change
+it.
 
-| Exit code | Where it comes from | Outcome |
+| Exit code | What the matching line confirms | Outcome |
 | --- | --- | --- |
 | `0` | The test run passed. | `SUCCEEDED` |
 | `1` | The test run failed. Usually a test failed, but Node's test runner also exits with 1 when it fails itself. | `FAILED` |
+| `2` | The test run was killed before it finished. | `FAILED` |
 | `124` | The worker's deadline passed after it had accepted its input. The deadline also covers reading that input, so after a late input no test file may have started. | `TIMEOUT` |
-| `2` | There is no test result. The worker rejected its input, did not get all of it before its deadline, or lost its test runner. | `UNKNOWN` |
-| Any other code | The engine, a signal or a worker that could not start. | `UNKNOWN` |
 
-`UNKNOWN` keeps the code in the record and still releases the slot after
-cleanup. It does not say that a test failed. Releases up to 0.3.2 recorded
-any other nonzero code as `FAILED`, and could also accept the code of an end
-that nobody observed. Existing records are not rewritten.
+Without that line, or with any other code, the outcome is `UNKNOWN`. The
+record keeps the code and the slot is still released after cleanup. `UNKNOWN`
+does not say that a test failed. Releases up to 0.3.2 recorded every nonzero
+code as `FAILED`, and could also accept the code of an end that nobody
+observed. Existing records are not rewritten.
+
+The line also settles an attempt whose end nobody watched, for example after
+a lost dispatch, a lost worker or an unreachable engine. It shows that the
+worker received the whole input, so reconciliation records the real outcome.
+The outcome is still `UNKNOWN` in these cases:
+
+- The engine or the host went down before the engine recorded the exit, and
+  the code that the engine reports later does not match the line.
+- The worker rejected its input, did not get all of it before its deadline,
+  or could not start the test run.
+- Other output pushed the line out of the log, which holds about 16 KB.
+- The log took no data for a second. The worker then exits without the line.
+- Version 0.3.2 or earlier created the container, without a log, and had not
+  stored an outcome yet.
+
+If the engine cannot show the log, the attempt stays on `HOLD` and the next
+reconciliation asks again. The line protects against a lost or invented exit
+code, not against the test itself. Test code runs as the same user as the
+worker and could write such a line. Run [reviewed workloads](../SECURITY.md)
+only.
 
 Docker writes an exit code itself when it crashes and loses track of a
 container. Current releases write 255. Docker Engine 24.0.0 to 24.0.2 writes

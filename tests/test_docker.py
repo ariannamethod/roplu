@@ -64,6 +64,12 @@ class DockerTests(unittest.TestCase):
             "--interactive",
             "--name=" + NAME,
             "--label=roplu.attempt=" + ATTEMPT,
+            "--env=ROPLU_ATTEMPT=" + ATTEMPT,
+            "--log-driver=json-file",
+            "--log-opt=max-size=16k",
+            "--log-opt=max-file=1",
+            # A host default of compress=true cannot start a one-file log.
+            "--log-opt=compress=false",
         ):
             self.assertIn(flag, args)
         self.assertFalse(
@@ -128,6 +134,46 @@ class DockerTests(unittest.TestCase):
                 daemon_id="daemon",
             ),
         )
+
+    def test_log_is_returned_as_printed_by_the_original_engine(self) -> None:
+        with patch.object(self.engine, "output", return_value=b" \xff\n\n") as output:
+            self.cli.side_effect = ["daemon"]
+            self.assertEqual(self.engine.read_log(CID), b" \xff\n\n")
+            output.assert_called_once_with("container", "logs", CID)
+            for change in ("other", RuntimeError(), TimeoutError()):
+                self.cli.side_effect = [change]
+                with self.subTest(change=change):
+                    with self.assertRaises((OSError, RuntimeError)):
+                        self.engine.read_log(CID)
+            with self.assertRaises(ValueError):
+                self.engine.read_log(CID[:12])
+
+    def test_only_a_container_created_without_a_log_has_none(self) -> None:
+        with patch.object(self.engine, "output", side_effect=RuntimeError):
+            # The way every release up to 0.3.2 created its containers.
+            self.cli.side_effect = ["none", "daemon"]
+            self.assertEqual(self.engine.read_log(CID), b"")
+            self.assertEqual(
+                self.cli.call_args_list[0].args,
+                ("container", "inspect", "--format")
+                + ("{{.HostConfig.LogConfig.Type}}", CID),
+            )
+            # The connection can fail once and be back for the next question.
+            for replies in (
+                ["json-file", "daemon"],
+                ["", "daemon"],
+                ["none", "other"],
+                [RuntimeError()],
+                [TimeoutError()],
+            ):
+                self.cli.side_effect = replies
+                with self.subTest(replies=replies):
+                    with self.assertRaises((OSError, RuntimeError)):
+                        self.engine.read_log(CID)
+        with patch.object(self.engine, "output", side_effect=TimeoutError):
+            self.cli.side_effect = AssertionError("no second question")
+            with self.assertRaises(TimeoutError):
+                self.engine.read_log(CID)
 
     def test_absence_requires_success_and_same_daemon(self) -> None:
         self.cli.side_effect = ["daemon", "", "daemon"]
