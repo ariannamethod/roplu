@@ -4,9 +4,12 @@ import os
 import shutil
 import signal
 import subprocess
+import time
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Timer
 from typing import IO
 
 from fake_engine import worker_line
@@ -15,6 +18,27 @@ from roplu.execution import workload
 WORKER = Path(__file__).resolve().parents[1] / "src/roplu/worker.cjs"
 ATTEMPT = "a" * 32
 SLOW = "setTimeout(() => {}, 30000)"
+# Loaded before the worker. Report each new timer and fire the oldest on demand.
+CLOCK = """
+const { writeSync } = require('node:fs');
+const timers = [];
+globalThis.setTimeout = (fire, ms) => {
+  timers.push(fire);
+  writeSync(2, `${ms} ms\\n`);
+};
+process.on('SIGUSR2', () => {
+  timers.shift()();
+  writeSync(2, 'fired\\n');
+});
+"""
+# Pass as soon as the host creates the file go.
+WAITING = """
+const fs = require('node:fs');
+fs.writeFileSync('../started', '');
+const poll = setInterval(() => {
+  if (fs.existsSync('../go')) clearInterval(poll);
+}, 5);
+"""
 
 
 def local_node() -> str | None:
@@ -58,12 +82,13 @@ class WorkerExitCodeTests(unittest.TestCase):
         timeout_s: int = 30,
         attempt: str = ATTEMPT,
         stdout: int | IO[bytes] = subprocess.PIPE,
+        options: tuple[str, ...] = (),
     ) -> subprocess.Popen:
         env = {"ROPLU_TIMEOUT_S": str(timeout_s)}
         if attempt:
             env["ROPLU_ATTEMPT"] = attempt
         process = subprocess.Popen(
-            [str(NODE), str(WORKER)],
+            [str(NODE), *options, str(WORKER)],
             stdin=subprocess.PIPE,
             stdout=stdout,
             stderr=subprocess.PIPE,
@@ -163,6 +188,52 @@ class WorkerExitCodeTests(unittest.TestCase):
                         process = self.start(timeout_s=limit, stdout=pipe)
                         _, errors = process.communicate(one_test(source), timeout=60)
                         self.assertEqual((process.returncode, errors), (code, b""))
+
+    def wait_until(self, condition: Callable[[], bool]) -> None:
+        limit = time.monotonic() + 60
+        while not condition():
+            self.assertLess(time.monotonic(), limit)
+            time.sleep(0.01)
+
+    def test_only_the_first_result_reaches_a_log_that_was_full(self) -> None:
+        # The deadline and the end of the test run can both come while a full log
+        # delays the exit. A second line would confirm a code that was not chosen.
+        cwd, payload = Path(self.cwd), one_test(WAITING)
+        clock = cwd / "clock.cjs"
+        clock.write_text(CLOCK)
+        for first, code in (("deadline", 124), ("test run", 0)):
+            with self.subTest(first=first):
+                for name in ("started", "go"):
+                    (cwd / name).unlink(missing_ok=True)
+                reader, writer = os.pipe()
+                with os.fdopen(reader, "rb") as log, os.fdopen(writer, "wb") as pipe:
+                    fill(writer)
+                    process = self.start(stdout=pipe, options=("--require", str(clock)))
+                    pipe.close()
+                    watchdog = Timer(60, self.stop_group, (process.pid,))
+                    watchdog.start()
+                    self.addCleanup(watchdog.cancel)
+                    assert process.stdin is not None and process.stderr is not None
+                    said = process.stderr.readline
+                    self.assertEqual(said(), b"30000 ms\n")
+                    process.stdin.write(payload)
+                    process.stdin.close()
+                    process.stdin = None  # The cleanup must not flush it again.
+                    self.wait_until((cwd / "started").exists)
+                    if first == "deadline":
+                        process.send_signal(signal.SIGUSR2)
+                        self.assertEqual((said(), said()), (b"1000 ms\n", b"fired\n"))
+                        (cwd / "go").touch()
+                        # The worker removes the test files just before it reports.
+                        self.wait_until(lambda: not list(cwd.glob("roplu-*")))
+                    else:
+                        (cwd / "go").touch()
+                        self.assertEqual(said(), b"1000 ms\n")
+                        process.send_signal(signal.SIGUSR2)
+                        self.assertEqual(said(), b"fired\n")
+                    lines = log.read().lstrip(b"x")
+                    self.assertEqual(process.wait(timeout=60), code)
+                    self.assertEqual(lines, worker_line(ATTEMPT, payload, code))
 
     def test_worker_without_an_attempt_stays_silent(self) -> None:
         self.check(one_test("0"), 0, line=False, attempt="")

@@ -79,16 +79,18 @@ The CLI and worker enforce independent deadlines. The worker timer covers
 stdin and the test process. When the CLI's limit expires, the controller
 records a hold with that cause and only then requests a stop. The timeout
 decides the outcome, so it has to survive a failed stop and a lost
-controller. It also replaces an earlier cause of a hold. The event history
+controller. Reconciliation requests the stop again if the container still
+runs. The timeout also replaces an earlier cause of a hold. The event history
 keeps both. Release requires a matching ID and labels, observed terminal
 state, verified removal and a stored artifact. If a crash follows staging, a
 matching terminal receipt and artifact can survive on HOLD. The next check
 must verify their consistency and confirm absence on the original daemon.
 Record test outcome separately from cleanup.
 A failed test can release its slot. A passing test with uncertain removal
-must retain it. An exit code decides an outcome only if the worker confirmed
-it with its own line in the container's log. Otherwise the outcome is
-`UNKNOWN`. See [what an exit code proves](operations.md#what-an-exit-code-proves).
+must retain it. Unless a cancellation request or the controller's timeout
+decides first, an exit code counts only if the worker confirmed it with its
+own line in the container's log. Without that line the outcome is `UNKNOWN`.
+See [what an exit code proves](operations.md#what-an-exit-code-proves).
 
 ### Explicit withdrawal
 

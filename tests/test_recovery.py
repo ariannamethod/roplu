@@ -245,6 +245,26 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.engine.calls.count("remove"), 1)
         self.assertEqual(self.engine.calls.count("start"), 1)
 
+    def test_cancellation_during_the_check_stops_the_container(self) -> None:
+        def detach(key: str) -> None:
+            raise OSError("disconnected")
+
+        self.engine.on_start = detach
+        key = self.submit()["id"]
+        inspect = self.engine.inspect
+
+        def cancelled_meanwhile(*args) -> dict | None:
+            attempts.cancel(self.db, key)
+            return inspect(*args)
+
+        with patch.object(self.engine, "inspect", side_effect=cancelled_meanwhile):
+            closed = self.restart(key)
+        self.assertEqual(
+            (closed["phase"], closed["outcome"], closed["exit_code"]),
+            ("RELEASED", "CANCELLED", 137),
+        )
+        self.assertEqual(self.engine.calls.count("stop"), 1)
+
     def test_lost_stop_response_cannot_release_a_running_attempt(self) -> None:
         def detach(key: str) -> None:
             raise OSError("disconnected")

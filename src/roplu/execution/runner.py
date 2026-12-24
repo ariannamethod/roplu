@@ -52,9 +52,7 @@ def _confirmed(backend: Backend, attempt: dict[str, Any], code: int) -> bool:
     read_log = getattr(backend, "read_log", None)
     if not callable(read_log):
         return False
-    _daemon(backend, attempt["daemon_id"])
     log = read_log(attempt["container_id"])
-    _daemon(backend, attempt["daemon_id"])
     if not isinstance(log, bytes):
         raise ValueError("unverified log")
     line = json.dumps(
@@ -70,17 +68,23 @@ def _confirmed(backend: Backend, attempt: dict[str, Any], code: int) -> bool:
     return line.encode() in log.split(b"\n")[:-1]
 
 
-def _outcome(attempt: dict[str, Any], code: int, confirmed: bool) -> str:
+def _decided(attempt: dict[str, Any]) -> str | None:
+    """Return the outcome that nothing in the container can change any more."""
     if attempt["cancel_requested"]:
         return "CANCELLED"
-    if attempt["reason"] == attempts.TIMEOUT_HOLD:
-        return "TIMEOUT"
-    return _WORKER_OUTCOMES.get(code, "UNKNOWN") if confirmed else "UNKNOWN"
+    return "TIMEOUT" if attempt["reason"] == attempts.TIMEOUT_HOLD else None
 
 
-def _close(
-    db: Database, backend: Backend, attempt: dict[str, Any], timed_out: bool
-) -> None:
+def _needs_line(attempt: dict[str, Any], code: int) -> bool:
+    return code in _WORKER_OUTCOMES and _decided(attempt) is None
+
+
+def _outcome(attempt: dict[str, Any], code: int, confirmed: bool) -> str:
+    result = _WORKER_OUTCOMES.get(code, "UNKNOWN") if confirmed else "UNKNOWN"
+    return _decided(attempt) or result
+
+
+def _close(db: Database, backend: Backend, attempt: dict[str, Any]) -> None:
     key, cid = attempt["id"], attempt["container_id"]
     if not cid:
         raise ValueError("missing container binding")
@@ -95,18 +99,15 @@ def _close(
         if not isinstance(terminal, dict):
             raise ValueError("invalid terminal receipt")
         attempts.stage(db, key, terminal, _artifact(attempt, terminal))
-    elif timed_out:
-        _daemon(backend, identity["daemon_id"])
-        backend.stop(key, cid)
 
     state = _inspect(backend, identity)
     if (
         state is not None
         and state.get("status") == "running"
         and terminal is None
-        and not timed_out
-        and attempts.fetch(db, key)["cancel_requested"]
+        and _decided(attempts.fetch(db, key))
     ):
+        # Also after a failed stop, or one that a lost controller never sent.
         backend.stop(key, cid)
         state = _inspect(backend, identity)
 
@@ -119,10 +120,15 @@ def _close(
         ):
             raise ValueError("unverified exit")
         if terminal is None:
-            # Ask for the log only if the worker's line would change the outcome.
-            current = attempts.fetch(db, key)
-            matters = _outcome(current, code, True) != _outcome(current, code, False)
-            confirmed = matters and _confirmed(backend, current, code)
+            confirmed = False
+            if _needs_line(attempts.fetch(db, key), code):
+                try:
+                    confirmed = _confirmed(backend, attempt, code)
+                except (OSError, RuntimeError, ValueError):
+                    # Hold for the log only while the line could still decide.
+                    if _needs_line(attempts.fetch(db, key), code):
+                        raise
+                _daemon(backend, identity["daemon_id"])
 
             def receipt(latest: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
                 outcome = _outcome(latest, code, confirmed)
@@ -154,7 +160,7 @@ def finish(
     if attempt["phase"] == "RELEASED":
         return attempt
     try:
-        _close(db, backend, attempt, timed_out)
+        _close(db, backend, attempt)
     except (OSError, RuntimeError, ValueError):
         # Backend exception text can include local data. Keep a stable cause only.
         attempts.hold(db, attempt_id, "terminal or cleanup unconfirmed")

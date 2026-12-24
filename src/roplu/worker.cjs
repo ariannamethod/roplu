@@ -15,15 +15,21 @@ const LOG_MS = 1000;
 
 // The digest of the input, set only after all of it was read and accepted.
 let accepted;
+let finished = false;
 
 // An exit code can also come from a signal or from an engine that lost track of
 // the container. This line tells the host which code the worker itself chose, for
 // which attempt and which input. The code never depends on the line: if the log
-// is closed or full, the worker exits without it. The first call wins.
-function finish(code) {
+// is closed or full, the worker exits without it.
+//
+// Only the first call counts. While a full log delays the exit, the deadline can
+// pass or the test run can end, and a second line would confirm another code.
+function finish(code, confirm = true) {
+  if (finished) return;
+  finished = true;
   const leave = () => process.exit(code);
   const attempt = process.env.ROPLU_ATTEMPT;
-  if (!attempt || !accepted) return leave();
+  if (!confirm || !attempt || !accepted) return leave();
   setTimeout(leave, LOG_MS);
   const line = JSON.stringify({ roplu: 1, attempt, input: accepted, exit: code });
   process.stdout.write(line + '\n', leave);
@@ -87,4 +93,4 @@ async function run() {
 
 // Only the exit status and the line above leave the worker, no test output.
 // Without a finished test run there is no result to confirm, so no line either.
-run().then(finish, () => process.exit(2));
+run().then(code => finish(code), () => finish(2, false));

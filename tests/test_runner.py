@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -201,23 +202,35 @@ class RunnerTests(unittest.TestCase):
                 )
 
     def test_log_is_not_needed_where_no_line_can_change_the_outcome(self) -> None:
-        def cancel(key: str) -> None:
-            attempts.cancel(self.db, key)
+        start = self.engine.start
 
-        for code, on_start, outcome in (
-            (125, None, "UNKNOWN"),
-            (137, None, "UNKNOWN"),
-            (255, None, "UNKNOWN"),
-            (0, cancel, "CANCELLED"),
+        def cancelled(*args) -> None:
+            start(*args)
+            attempts.cancel(self.db, self.engine.containers[args[0]]["attempt_id"])
+
+        def late(*args) -> None:
+            start(*args)
+            raise TimeoutError
+
+        for code, effect, outcome in (
+            (125, start, "UNKNOWN"),
+            (137, start, "UNKNOWN"),
+            (255, start, "UNKNOWN"),
+            (0, cancelled, "CANCELLED"),
+            (0, late, "TIMEOUT"),
         ):
-            with self.subTest(code=code, outcome=outcome):
-                self.engine.exit_code, self.engine.on_start = code, on_start
-                with patch.object(self.engine, "read_log", side_effect=RuntimeError):
-                    row = self.submit()
+            with (
+                self.subTest(code=code, outcome=outcome),
+                patch.object(self.engine, "start", side_effect=effect),
+                patch.object(self.engine, "read_log") as read_log,
+            ):
+                self.engine.exit_code = code
+                row = self.submit()
                 self.assertEqual(
                     (row["phase"], row["outcome"], row["exit_code"]),
                     ("RELEASED", outcome, code),
                 )
+                read_log.assert_not_called()
 
     def test_backend_without_a_log_cannot_prove_a_result(self) -> None:
         with patch.object(self.engine, "read_log", None):
@@ -304,9 +317,7 @@ class RunnerTests(unittest.TestCase):
             ("RELEASED", "TIMEOUT", 143),
         )
 
-    def test_controller_timeout_survives_a_controller_that_dies_in_the_stop(
-        self,
-    ) -> None:
+    def test_controller_timeout_survives_a_controller_that_dies_next(self) -> None:
         start = self.engine.start
 
         def late_reply(*args) -> None:
@@ -320,7 +331,7 @@ class RunnerTests(unittest.TestCase):
                 )
                 with (
                     patch.object(self.engine, "start", side_effect=late_reply),
-                    patch.object(self.engine, "stop", side_effect=KeyboardInterrupt),
+                    patch.object(self.engine, "inspect", side_effect=KeyboardInterrupt),
                     self.assertRaises(KeyboardInterrupt),
                 ):
                     self.submit()
@@ -348,15 +359,56 @@ class RunnerTests(unittest.TestCase):
             recovery.cancel(self.db, self.engine, key)
             return read_log(cid)
 
+        def cancelled_without_an_answer(cid: str) -> bytes:
+            cancelled_while_reading(cid)
+            raise TimeoutError
+
         for owner, name, effect in (
             (attempts, "conclude", cancelled_meanwhile),
             (self.engine, "read_log", cancelled_while_reading),
+            (self.engine, "read_log", cancelled_without_an_answer),
         ):
-            with self.subTest(name), patch.object(owner, name, side_effect=effect):
+            with (
+                self.subTest(effect.__name__),
+                patch.object(owner, name, side_effect=effect),
+            ):
                 row = self.submit()
                 self.assertEqual(
                     (row["phase"], row["outcome"], row["exit_code"]),
                     ("RELEASED", "CANCELLED", 0),
+                )
+
+        def cancelled_on_another_engine(cid: str) -> bytes:
+            cancelled_while_reading(cid)
+            self.engine.daemon_id = "replacement"
+            raise RuntimeError
+
+        self.engine.calls.clear()
+        with patch.object(
+            self.engine, "read_log", side_effect=cancelled_on_another_engine
+        ):
+            held = self.submit()
+        self.assert_held(held)
+        self.assertIsNone(held["terminal"])
+        self.assertNotIn("remove", self.engine.calls)
+
+    def test_recovery_sends_the_stop_that_the_controller_did_not(self) -> None:
+        self.engine.timeout = True
+        for failure in (RuntimeError, KeyboardInterrupt):
+            with self.subTest(failure=failure.__name__):
+                with (
+                    patch.object(self.engine, "stop", side_effect=failure),
+                    suppress(KeyboardInterrupt),
+                ):
+                    self.submit()
+                (container,) = self.engine.containers.values()
+                self.assertEqual(container["status"], "running")
+                row = recovery.reconcile(
+                    Database(self.db.home), self.engine, container["attempt_id"]
+                )
+                self.assertEqual(
+                    (row["phase"], row["outcome"], row["exit_code"]),
+                    ("RELEASED", "TIMEOUT", 137),
                 )
 
     def test_no_other_code_decides_an_outcome(self) -> None:

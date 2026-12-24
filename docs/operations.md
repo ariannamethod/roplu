@@ -105,8 +105,9 @@ pending
       └─ Still pending → Inspect the reason. Preserve state and investigate.
 ```
 
-Reconciliation checks existing work, can honor a cancellation and remove
-an exited container, and never reruns tests. Release requires terminal
+Reconciliation checks existing work and never reruns tests. It stops a
+container that still runs after a cancellation request or the controller's own
+timeout, and removes an exited one. Release requires terminal
 evidence, a verified artifact and confirmed absence of the bound container.
 Read the result with `roplu_here artifact "$id"`. A released `UNKNOWN` leaves
 the test result unresolved. For execution commands, exit 1 can mean released
@@ -138,9 +139,10 @@ it.
 
 Without that line, or with any other code, the outcome is `UNKNOWN`. The
 record keeps the code and the slot is still released after cleanup. `UNKNOWN`
-does not say that a test failed. Releases up to 0.3.2 recorded every nonzero
-code as `FAILED`, and could also accept the code of an end that nobody
-observed. Existing records are not rewritten.
+does not say that a test failed. Releases up to 0.3.2 had no such line. Unless
+a cancellation, a timeout, a lost dispatch or a lost worker came first, they
+recorded 0 as `SUCCEEDED` and any other code as `FAILED`, even for an end that
+nobody had observed. Existing records are not rewritten.
 
 The line also settles an attempt whose end nobody watched, for example after
 a lost dispatch, a lost worker or an unreachable engine. It shows that the
@@ -156,11 +158,11 @@ The outcome is still `UNKNOWN` in these cases:
 - Version 0.3.2 or earlier created the container, without a log, and had not
   stored an outcome yet.
 
-If the engine cannot show the log, the attempt stays on `HOLD` and the next
-reconciliation asks again. The line protects against a lost or invented exit
-code, not against the test itself. Test code runs as the same user as the
-worker and could write such a line. Run [reviewed workloads](../SECURITY.md)
-only.
+If the line could still decide the outcome but the engine cannot show the log,
+the attempt stays on `HOLD` and the next reconciliation asks again. The line
+protects against a lost or invented exit code, not against the test itself.
+Test code runs as the same user as the worker and could write such a line. Run
+[reviewed workloads](../SECURITY.md) only.
 
 Docker writes an exit code itself when it crashes and loses track of a
 container. Current releases write 255. Docker Engine 24.0.0 to 24.0.2 writes
