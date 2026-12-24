@@ -105,8 +105,9 @@ pending
       └─ Still pending → Inspect the reason. Preserve state and investigate.
 ```
 
-Reconciliation checks existing work, can honor a cancellation and remove
-an exited container, and never reruns tests. Release requires terminal
+Reconciliation checks existing work and never reruns tests. It stops a
+container that still runs after a cancellation request or the controller's own
+timeout, and removes an exited one. Release requires terminal
 evidence, a verified artifact and confirmed absence of the bound container.
 Read the result with `roplu_here artifact "$id"`. A released `UNKNOWN` leaves
 the test result unresolved. For execution commands, exit 1 can mean released
@@ -125,7 +126,8 @@ Three facts decide the outcome before any exit code, in this order:
 Otherwise the container's `exit_code` decides. A stored outcome is final. A
 later hold, cancellation request or failed cleanup does not change it. A hold
 keeps its first cause, so if a controller reaches its timeout during another
-hold and is then lost, recovery records `UNKNOWN`.
+hold and is then lost, recovery records `UNKNOWN` and does not stop the
+container. The worker's own deadline ends it, or `cancel` does.
 
 | Exit code | Where it comes from | Outcome |
 | --- | --- | --- |
@@ -134,6 +136,9 @@ hold and is then lost, recovery records `UNKNOWN`.
 | `124` | The worker's deadline passed after a test file had started. | `TIMEOUT` |
 | `2` | There is no test result. The worker rejected its input, lost its test runner, could not start every test file, or reached its deadline before the first one. | `UNKNOWN` |
 | Any other code | The engine, a signal or a worker that could not start. | `UNKNOWN` |
+
+A test file counts as started once Node runs its process, even if the file then
+fails to load.
 
 `UNKNOWN` keeps the code in the record and still releases the slot after
 cleanup. It does not say that a test failed. Releases up to 0.3.2 recorded

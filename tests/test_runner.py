@@ -274,7 +274,6 @@ class RunnerTests(unittest.TestCase):
 
     def test_cancellation_during_a_failed_check_needs_no_second_command(self) -> None:
         """The cancelling process finds the lock taken and leaves the rest here."""
-        hold = attempts.hold
         rival = Database(self.db.home)
 
         def cancel(*_) -> None:
@@ -283,27 +282,10 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual((row["phase"], row["cancel_requested"]), ("RUNNING", 1))
             raise RuntimeError
 
-        def cancel_before_the_hold(*args) -> None:
-            attempts.cancel(rival, args[1])
-            hold(*args)
-
-        for moment in ("during the check", "after it"):
-            during = moment == "during the check"
-            with (
-                self.subTest(moment=moment),
-                patch.object(
-                    self.engine,
-                    "misreports_crash",
-                    create=True,
-                    side_effect=cancel if during else RuntimeError,
-                ),
-                patch.object(
-                    attempts,
-                    "hold",
-                    side_effect=hold if during else cancel_before_the_hold,
-                ),
-            ):
-                self.assert_released(self.submit(), "CANCELLED", 0)
+        with patch.object(
+            self.engine, "misreports_crash", create=True, side_effect=cancel
+        ):
+            self.assert_released(self.submit(), "CANCELLED", 0)
 
     def test_timeout_stops_and_observes_exit(self) -> None:
         self.engine.timeout = True

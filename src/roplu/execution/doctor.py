@@ -61,7 +61,7 @@ _ISSUES = {
         "docker_engine",
         "UNKNOWN",
         "Docker Engine reports a release that Roplu does not recognize.",
-        "Use a released Docker Engine other than 24.0.0 to 24.0.2, then rerun doctor.",
+        "Use Docker Engine 24.0.4 or later, then rerun doctor.",
     ),
     "docker_engine_version_unsupported": (
         "docker_engine",

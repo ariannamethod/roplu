@@ -436,7 +436,7 @@ function followUp(a, action) {
     element("summary", withdraw ? "Review withdrawal" : "Review reconciliation"),
     element("p", withdraw
       ? "Only withdraw an abandoned reservation after confirming it never dispatched. This releases the slot."
-      : "After inspecting the attempt, use the original host. This can stop a cancelled run, remove its container and release the slot."),
+      : "After inspecting the attempt, use the original host. This can stop a cancelled or timed-out run, remove its container and release the slot."),
     command("roplu " + (withdraw ? "withdraw " : "reconcile ") + a.id));
 }
 

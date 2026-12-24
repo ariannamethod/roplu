@@ -67,7 +67,8 @@ stateDiagram-v2
 
 An advisory lock per attempt serializes dispatch and recovery. A second
 process can record a cancellation request and stop a verified running
-container while the owner is attached. The owner retains cleanup authority.
+container while the owner is attached. The owner retains cleanup authority
+and looks for such a request once more after it has released the lock.
 Record the exact container ID before issuing start. SQLite cannot roll back a
 Docker action. After an interruption, reconcile by observing Docker again
 under the lock. Never rerun the workload during recovery. Keep ambiguous
@@ -77,7 +78,8 @@ reports cannot authorize release.
 The CLI and worker enforce independent deadlines. The worker timer covers
 stdin and the test process. A timeout can trigger a stop request. The
 controller puts the attempt on `HOLD` with that cause before it sends the
-request, so recovery can repeat a stop that was lost. Release
+request, so recovery can repeat a stop that was lost. An earlier hold keeps
+its own cause, and then only a cancellation repeats the stop. Release
 requires a matching ID and labels, observed terminal state, verified
 removal and a stored artifact. If a crash follows staging, a matching
 terminal receipt and artifact can survive on HOLD. The next check must

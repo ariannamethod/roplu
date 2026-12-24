@@ -93,7 +93,7 @@ def _close(
         state is not None
         and state.get("status") == "running"
         and terminal is None
-        and _ended(attempts.fetch(db, key), timed_out)
+        and _ended(attempt, timed_out)
     ):
         # Also after a failed stop, or one that a lost controller never sent.
         backend.stop(key, cid)
@@ -108,9 +108,8 @@ def _close(
         ):
             raise ValueError("unverified exit")
         if terminal is None:
-            now = attempts.fetch(db, key)
             possible = {
-                _outcome(now, timed_out, code, trust) for trust in (True, False)
+                _outcome(attempt, timed_out, code, trust) for trust in (True, False)
             }
             # Ask only if the answer matters, because a failed question means HOLD.
             trusted = len(possible) > 1 and _trusted(backend)
@@ -141,20 +140,15 @@ def finish(
     if timed_out:
         # Store this before the stop, which can fail or outlive this process.
         attempts.hold(db, attempt_id, _TIMEOUT_HOLD)
-    while True:
-        attempt = attempts.fetch(db, attempt_id)
-        if attempt["phase"] == "RELEASED":
-            return attempt
-        try:
-            _close(db, backend, attempt, timed_out)
-        except (OSError, RuntimeError, ValueError):
-            # Backend exception text can include local data. Keep a stable cause only.
-            attempts.hold(db, attempt_id, "terminal or cleanup unconfirmed")
-        latest = attempts.fetch(db, attempt_id)
-        if latest["cancel_requested"] == attempt["cancel_requested"]:
-            return latest
-        # Whoever cancelled meanwhile left the rest to this owner. A cancelled
-        # attempt can need less evidence, so check once more.
+    attempt = attempts.fetch(db, attempt_id)
+    if attempt["phase"] == "RELEASED":
+        return attempt
+    try:
+        _close(db, backend, attempt, timed_out)
+    except (OSError, RuntimeError, ValueError):
+        # Backend exception text can include local data. Keep a stable cause only.
+        attempts.hold(db, attempt_id, "terminal or cleanup unconfirmed")
+    return attempts.fetch(db, attempt_id)
 
 
 def _dispatch(
@@ -194,11 +188,18 @@ def _run_reserved(
                 timed_out = _dispatch(db, backend, cfg, key, daemon_id, payload)
             except (OSError, RuntimeError, ValueError):
                 attempts.hold(db, key, _LAUNCH_HOLD)
-                return attempts.fetch(db, key)
-            return finish(db, backend, key, timed_out=timed_out)
+            else:
+                finish(db, backend, key, timed_out=timed_out)
     except (OSError, ValueError):
         attempts.hold(db, key, "dispatch lock unavailable")
-        return attempts.fetch(db, key)
+    attempt = attempts.fetch(db, key)
+    if not attempt["cancel_requested"]:
+        return attempt
+    # Whoever cancelled may have found the lock taken and left the rest to this
+    # owner. Only a look after the unlock cannot miss that.
+    from roplu.execution.recovery import reconcile
+
+    return reconcile(db, backend, key)
 
 
 def submit(

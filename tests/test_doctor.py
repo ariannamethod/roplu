@@ -248,6 +248,7 @@ class DoctorTests(unittest.TestCase):
             "24.0.3-preview.1",
             "24.0.3-1",  # A package revision looks the same.
             "24.0.3+!",
+            "24.0.3+..",
             "29.10.2+",
             "29.10.2+ ",
             "development",
