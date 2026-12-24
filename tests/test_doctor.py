@@ -25,6 +25,12 @@ def reply(text: str = "private-daemon", code: int = 0) -> subprocess.CompletedPr
     return subprocess.CompletedProcess([], code, text.encode(), _SECRET.encode())
 
 
+def engine(
+    version: str = "29.10.1", identity: str = "private-daemon"
+) -> subprocess.CompletedProcess:
+    return reply(json.dumps([identity, version]))
+
+
 class DoctorTests(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
@@ -103,7 +109,7 @@ class DoctorTests(unittest.TestCase):
         for platform in ("linux/arm64", "linux/amd64"):
             with self.subTest(platform=platform):
                 self.run.reset_mock()
-                self.run.side_effect = [reply(), reply(), reply(platform), reply()]
+                self.run.side_effect = [reply(), engine(), reply(platform), reply()]
                 report = self.invoke(code=0)
                 self.assertEqual(
                     {key: report[key] for key in ("backend", "image", "platform")},
@@ -151,7 +157,7 @@ class DoctorTests(unittest.TestCase):
         os.environ["DOCKER_CONTEXT"] = _SECRET
         os.environ["DOCKER_HOST"] = f"tcp://{_SECRET}@example.invalid"
         observations = iter(
-            [reply(_SOCKET), reply(), reply(), reply("linux/arm64"), reply()]
+            [reply(_SOCKET), reply(), engine(), reply("linux/arm64"), reply()]
         )
         environments = []
 
@@ -191,8 +197,49 @@ class DoctorTests(unittest.TestCase):
                 self.failure("docker_engine", "docker_engine_identity_unverified")
                 self.assertEqual(self.run.call_count, 1)
 
+    def test_engine_versions_that_can_misreport_a_crash_are_refused(self) -> None:
+        for version in ("24.0.0", "24.0.1", "24.0.2", "24.0.2+azure-1", "24.0.0-rc.2"):
+            with self.subTest(version=version):
+                self.run.reset_mock()
+                self.run.side_effect = [reply(), engine(version)]
+                report = self.failure(
+                    "docker_engine", "docker_engine_version_unsupported", "FAIL"
+                )
+                self.assertIn("24.0.3", report["checks"][2]["next_step"])
+                self.assertEqual(self.run.call_count, 2)
+        for version in ("20.10.24+dfsg1", "23.0.6", "24.0.3", "24.0.20", "24.1.0"):
+            with self.subTest(version=version):
+                self.run.reset_mock()
+                self.run.side_effect = [
+                    reply(),
+                    engine(version),
+                    reply("linux/arm64"),
+                    reply(),
+                ]
+                self.invoke(code=0)
+
+    def test_incomplete_engine_observation_is_unverified(self) -> None:
+        for observation in (
+            "private-daemon",
+            '["private-daemon"]',
+            '["private-daemon",""]',
+            '["private-daemon",null]',
+            '["","29.10.1"]',
+            "7",
+        ):
+            with self.subTest(observation=observation):
+                self.run.reset_mock()
+                self.run.side_effect = [reply(), reply(observation)]
+                self.failure("docker_engine", "docker_engine_identity_unverified")
+                self.assertEqual(self.run.call_count, 2)
+
     def test_uncached_or_unreadable_image_is_not_reported_as_absent(self) -> None:
-        self.run.side_effect = [reply(), reply(), reply(_SECRET, 1), reply(_SECRET, 1)]
+        self.run.side_effect = [
+            reply(),
+            engine(),
+            reply(_SECRET, 1),
+            reply(_SECRET, 1),
+        ]
         report = self.failure("worker_image", "worker_image_unverified")
         self.assertNotIn("absent", report["checks"][-1]["message"])
         self.assertNotIn("missing", report["checks"][-1]["message"])
@@ -201,7 +248,7 @@ class DoctorTests(unittest.TestCase):
     def test_image_timeout_is_unknown_without_retry(self) -> None:
         self.run.side_effect = [
             reply(),
-            reply(),
+            engine(),
             subprocess.TimeoutExpired(_SECRET, 10),
         ]
         self.failure("worker_image", "worker_image_unverified")
@@ -210,7 +257,7 @@ class DoctorTests(unittest.TestCase):
     def test_exact_offline_amd64_image_retains_existing_fallback(self) -> None:
         self.run.side_effect = [
             reply(),
-            reply(),
+            engine(),
             reply(_SECRET, 1),
             reply("linux/amd64 " + AMD64_CONFIG),
             reply(),
@@ -222,7 +269,7 @@ class DoctorTests(unittest.TestCase):
     def test_wrong_offline_image_identity_cannot_pass(self) -> None:
         self.run.side_effect = [
             reply(),
-            reply(),
+            engine(),
             reply(_SECRET, 1),
             reply("linux/amd64 sha256:" + "f" * 64),
         ]
@@ -230,17 +277,17 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(self.run.call_count, 4)
 
     def test_unsupported_image_platform_has_no_raw_metadata(self) -> None:
-        self.run.side_effect = [reply(), reply(), reply("linux/" + _SECRET), reply()]
+        self.run.side_effect = [reply(), engine(), reply("linux/" + _SECRET), reply()]
         self.failure("worker_image", "worker_image_platform_unsupported", "FAIL")
         self.assertEqual(self.run.call_count, 4)
 
     def test_engine_change_cannot_report_a_ready_image(self) -> None:
         for observations in (
-            [reply(), reply("another-daemon")],
-            [reply(), reply(), reply("linux/arm64"), reply("another-daemon")],
+            [reply(), engine(identity="another-daemon")],
+            [reply(), engine(), reply("linux/arm64"), reply("another-daemon")],
             [
                 reply(),
-                reply(),
+                engine(),
                 reply(_SECRET, 1),
                 reply("linux/amd64 " + AMD64_CONFIG),
                 reply("another-daemon"),
@@ -253,7 +300,7 @@ class DoctorTests(unittest.TestCase):
                 self.assertEqual(self.run.call_count, len(observations))
 
     def test_missing_identity_after_image_remains_unverified(self) -> None:
-        self.run.side_effect = [reply(), reply(), reply("linux/arm64"), reply("")]
+        self.run.side_effect = [reply(), engine(), reply("linux/arm64"), reply("")]
         self.failure("docker_engine", "docker_engine_identity_unverified")
         self.assertEqual(self.run.call_count, 4)
 

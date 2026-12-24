@@ -4,7 +4,9 @@ Use a trusted operator account on a POSIX host with Python 3.12+ as
 `python3`, including SQLite, venv and ensurepip. Keep the environment and
 persistent SQLite state in separate private directories on local disk.
 Use a local Docker Engine with a Unix socket, the Docker CLI and Linux
-ARM64 workers for this walkthrough. Only the host controller uses Docker.
+ARM64 workers for this walkthrough. Docker Engine 24.0.0 to 24.0.2 is refused
+because it can [report a crashed test as passed](operations.md#what-an-exit-code-proves).
+Only the host controller uses Docker.
 Each attempt creates a short-lived worker. No daemon installation, shell
 profile edits or Docker socket mounts are needed.
 

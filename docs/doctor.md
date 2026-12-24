@@ -24,7 +24,7 @@ offline AMD64 image fallback remains supported.
 | --- | --- |
 | `docker_cli` | A Docker executable was found on `PATH`. |
 | `docker_endpoint` | The selected endpoint is a local Unix socket. |
-| `docker_engine` | The selected engine supplied the expected identity during preflight. |
+| `docker_engine` | The selected engine supplied the expected identity during preflight and is not a release that can report a crashed test as passed. |
 | `worker_image` | The exact cached worker image reported Linux ARM64 or AMD64. |
 
 `PASS` records a confirmed prerequisite. `FAIL` records a known blocker, such
@@ -47,7 +47,8 @@ It does not automatically fetch or repair anything.
 | `docker_endpoint_unsupported` | Select a local Unix-socket context; TCP and SSH endpoints are unsupported. |
 | `docker_socket_unavailable` | Start or restore access to the selected local Docker Engine. |
 | `docker_engine_unavailable` | Check `docker info` locally and restore access to the same engine. |
-| `docker_engine_identity_unverified` | Check the engine identity locally before continuing. |
+| `docker_engine_identity_unverified` | Check the engine identity and release locally before continuing. |
+| `docker_engine_version_unsupported` | Settle pending attempts, then upgrade Docker Engine to 24.0.3 or later. Releases 24.0.0 to 24.0.2 can [report a crashed test as passed](operations.md#what-an-exit-code-proves). |
 | `docker_engine_changed` | Restore the original engine and inspect pending work before submitting again. |
 | `worker_image_unverified` | Inspect the pinned image on the same engine; follow the [image-cache steps](install.md#run-the-included-test). |
 | `worker_image_platform_unsupported` | Use the supported pinned Linux worker image from the installation guide. |

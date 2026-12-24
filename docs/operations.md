@@ -112,6 +112,29 @@ Read the result with `roplu_here artifact "$id"`. A released `UNKNOWN` leaves
 the test result unresolved. For execution commands, exit 1 can mean released
 `FAILED`, `CANCELLED` or `TIMEOUT`. Exit 3 warrants inspection.
 
+### What an exit code proves
+
+A cancellation, the controller's own timeout or an unconfirmed dispatch
+decides the outcome first. Otherwise the container's `exit_code` decides it.
+
+| Exit code | Where it comes from | Outcome |
+| --- | --- | --- |
+| `0` | Every test passed. | `SUCCEEDED` |
+| `1` | At least one test failed. | `FAILED` |
+| `124` | The worker reached its own deadline. | `TIMEOUT` |
+| Any other code | The engine, a signal, or a worker that rejected its input or lost its test runner. | `UNKNOWN` |
+
+`UNKNOWN` keeps the code in the record and still releases the slot after
+cleanup. It does not say that a test failed. Version 0.3.2 and earlier
+recorded every nonzero code as `FAILED`. Existing records are not rewritten.
+
+Docker writes an exit code itself when it crashes and loses track of a
+container. Current releases write 255. Docker Engine 24.0.0 to 24.0.2 writes
+0, which looks like a passing test, so preflight refuses those releases
+([moby/moby#45801](https://github.com/moby/moby/pull/45801)). Attempts that
+already started there can still be reconciled. Do not rely on their
+`SUCCEEDED` if the engine crashed during the run.
+
 ### Continue a bounded recovery pass in Python
 
 A held attempt can stay at the front of every page. With an existing

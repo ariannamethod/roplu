@@ -429,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, RuntimeError, sqlite3.Error):
         message = "Operation failed. Check the local state directory and service availability."
         if args.command in _EXECUTION or args.command in ("doctor", "fleet"):
-            message = "Check local Docker access, the cached worker image and pending attempts."
+            message = "Check the local Docker engine, the cached worker image and pending attempts. Run doctor for details."
         elif args.command == "withdraw":
             message = "Withdrawal unconfirmed. Inspect the attempt and pending plan before retrying."
         elif args.command == "artifact":

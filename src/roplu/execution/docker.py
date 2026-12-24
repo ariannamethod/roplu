@@ -58,8 +58,8 @@ class Docker(LocalEngine):
         self._pending: dict[str, str] = {}
 
     def preflight(self) -> str:
-        """Confirm the exact local image before occupying an execution slot."""
-        self.verify()
+        """Confirm the engine and exact local image before occupying a slot."""
+        self.verify_supported()
         reference = IMAGE
         try:
             platform = self._image_metadata("{{.Os}}/{{.Architecture}}", reference)

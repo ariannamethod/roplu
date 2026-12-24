@@ -54,8 +54,14 @@ _ISSUES = {
     "docker_engine_identity_unverified": (
         "docker_engine",
         "UNKNOWN",
-        "The local Docker engine identity could not be confirmed.",
+        "The local Docker engine identity or release could not be confirmed.",
         "Check docker info locally and restore access to the same engine before retrying.",
+    ),
+    "docker_engine_version_unsupported": (
+        "docker_engine",
+        "FAIL",
+        "This Docker Engine release can report a crashed test as passed.",
+        "Settle pending attempts, upgrade Docker Engine to 24.0.3 or later, then rerun doctor.",
     ),
     "docker_engine_changed": (
         "docker_engine",

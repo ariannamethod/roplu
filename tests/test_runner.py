@@ -103,12 +103,55 @@ class RunnerTests(unittest.TestCase):
         self.assertNotEqual(repeat["id"], held["id"])
 
     def test_failed_test_can_release_after_cleanup(self) -> None:
-        self.engine.exit_code = 9
+        self.engine.exit_code = 1
         row = self.submit()
         self.assertEqual(
-            (row["phase"], row["outcome"], row["exit_code"]), ("RELEASED", "FAILED", 9)
+            (row["phase"], row["outcome"], row["exit_code"]), ("RELEASED", "FAILED", 1)
         )
         self.assertTrue(row["cleanup"]["absent"])
+
+    def test_only_worker_codes_decide_an_outcome_and_every_code_releases(self) -> None:
+        for code, outcome in (
+            (0, "SUCCEEDED"),
+            (1, "FAILED"),
+            (124, "TIMEOUT"),
+            (2, "UNKNOWN"),  # The worker rejected its input. No test ran.
+            (125, "UNKNOWN"),  # Docker could not run the container.
+            (137, "UNKNOWN"),  # SIGKILL
+            (143, "UNKNOWN"),  # SIGTERM, for example from an engine shutdown.
+            (255, "UNKNOWN"),  # Written by an engine that recovered from a crash.
+        ):
+            with self.subTest(code=code):
+                self.engine.exit_code = code
+                row = self.submit()
+                self.assertEqual(
+                    (row["phase"], row["outcome"], row["exit_code"]),
+                    ("RELEASED", outcome, code),
+                )
+                self.assertTrue(row["cleanup"]["absent"])
+                self.assertEqual(snapshot(self.db)["capacity"]["free"], 1)
+
+    def test_lost_dispatch_stays_unknown_even_with_a_worker_code(self) -> None:
+        for code in (0, 1, 124):
+            with self.subTest(code=code):
+                self.engine.exit_code = code
+                start = self.engine.start
+
+                def lose_reply(*args) -> None:
+                    start(*args)
+                    raise RuntimeError("connection lost")
+
+                with patch.object(self.engine, "start", side_effect=lose_reply):
+                    held = self.submit()
+                self.assertEqual(
+                    (held["phase"], held["reason"]), ("HOLD", "dispatch unconfirmed")
+                )
+                with exclusive(self.db.home, held["id"]):
+                    row = runner.finish(self.db, self.engine, held["id"])
+                self.assertEqual(
+                    (row["phase"], row["outcome"], row["exit_code"]),
+                    ("RELEASED", "UNKNOWN", code),
+                )
 
     def test_timeout_stops_and_observes_exit(self) -> None:
         self.engine.timeout = True

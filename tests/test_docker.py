@@ -8,6 +8,7 @@ from unittest.mock import patch
 from roplu.state.config import IMAGE
 from roplu.execution.docker import Docker
 from roplu.execution.local_engine import LocalEngine
+from roplu.execution.preflight import PreflightError
 
 ATTEMPT = "a" * 32
 CID = "c" * 64
@@ -85,6 +86,18 @@ class DockerTests(unittest.TestCase):
         )
         with self.assertRaises(RuntimeError):
             self.engine.start(CID, b"input", 12)
+
+    def test_affected_engine_refuses_new_work_but_closes_existing(self) -> None:
+        self.cli.side_effect = ['["daemon","24.0.2"]']
+        with self.assertRaises(PreflightError) as caught:
+            self.engine.preflight()
+        self.assertEqual(caught.exception.code, "docker_engine_version_unsupported")
+        self.assertIn("24.0.3", str(caught.exception))
+        self.assertEqual(self.cli.call_count, 1)
+        # Cleanup asks only for the engine identity, so a refusal cannot strand it.
+        self.observe()
+        self.engine.remove(ATTEMPT, CID)
+        self.cli.assert_called_with("container", "rm", CID)
 
     def test_exact_recovery_and_exit(self) -> None:
         self.observe()

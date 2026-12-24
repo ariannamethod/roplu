@@ -12,6 +12,9 @@ from roplu.execution.workload import revision
 
 _TIMEOUT_HOLD = "timeout pending terminal verification"
 _LAUNCH_HOLD = "dispatch unconfirmed"
+# The worker exits 1 when a test fails and 124 at its own deadline. Any other
+# nonzero code may come from the engine, a signal or a worker that ran no test.
+_WORKER_OUTCOMES = {0: "SUCCEEDED", 1: "FAILED", 124: "TIMEOUT"}
 
 
 def _daemon(backend: Backend, expected: str) -> None:
@@ -48,7 +51,7 @@ def _outcome(attempt: dict[str, Any], timed_out: bool, code: int) -> str:
         return "TIMEOUT"
     if attempt["reason"] in (_LAUNCH_HOLD, "worker lost", "heartbeat expired"):
         return "UNKNOWN"
-    return "FAILED" if code else "SUCCEEDED"
+    return _WORKER_OUTCOMES.get(code, "UNKNOWN")
 
 
 def _close(

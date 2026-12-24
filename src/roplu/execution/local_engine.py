@@ -1,12 +1,18 @@
 """Bounded Docker CLI transport restricted to a local engine."""
 
+import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from roplu.execution.preflight import EndpointError, PreflightError, PreflightTimeout
+
+# After a crash these releases restore a container with exit code 0, so a test
+# that never finished looks like a pass. Fixed in 24.0.3 (moby/moby#45801).
+_MISREPORTS_CRASH = re.compile(r"24\.0\.[0-2](?![0-9])")
 
 
 class LocalEngine:
@@ -83,6 +89,37 @@ class LocalEngine:
             ) from None
         except (OSError, RuntimeError, UnicodeError):
             raise PreflightError(code, "Docker observation unavailable") from None
+
+    def verify_supported(self) -> None:
+        """Recheck the identity and refuse a release that can misreport a crash."""
+        raw = self._probe(
+            "docker_engine_unavailable",
+            "info",
+            "--format",
+            "[{{json .ID}},{{json .ServerVersion}}]",
+        )
+        try:
+            fields = json.loads(raw)
+        except (ValueError, RecursionError):
+            fields = None
+        if (
+            not isinstance(fields, list)
+            or len(fields) != 2
+            or not all(isinstance(value, str) and value for value in fields)
+        ):
+            raise PreflightError(
+                "docker_engine_identity_unverified", "incomplete Docker observation"
+            )
+        if fields[0] != self.daemon_id:
+            raise PreflightError(
+                "docker_engine_changed", "Docker daemon identity changed"
+            )
+        if _MISREPORTS_CRASH.match(fields[1]):
+            raise PreflightError(
+                "docker_engine_version_unsupported",
+                "Docker Engine 24.0.0 to 24.0.2 can report a crashed test as passed; "
+                "use 24.0.3 or later",
+            )
 
     def verify(self) -> None:
         if self._daemon_identity() != self.daemon_id:

@@ -15,7 +15,8 @@ gets an empty environment.
 
 The worker starts its own timer before reading stdin. Waiting for EOF and
 running all tests share one budget. If the controller disappears, the worker
-can still exit with code 124 when that timer expires. In the required private
+can still exit with code 124 when that timer expires, and reconciliation
+records `TIMEOUT`. In the required private
 PID namespace, Docker's init exits with the worker and the container stops.
 Run the worker only in a container with this isolation.
 
