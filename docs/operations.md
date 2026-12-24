@@ -162,8 +162,10 @@ The outcome is still `UNKNOWN` in these cases:
 - A signal ended the worker before it wrote the line, for example because the
   engine was stopped or the container was killed.
 - The worker had no result to confirm. It exits with 2 and writes no line if
-  it rejects its input, cannot start every test file, or loses its test runner
-  or reaches its deadline before the first test file starts.
+  it rejects its input, or if it loses its test runner or reaches its deadline
+  before the first test file starts. The same happens if the runner exits by
+  itself before every test file has started, for example because it cannot
+  start one or because it caught a `SIGTERM`.
 - Other output pushed the line out of the log, which holds about 16 KB.
 - The log took no data for a second. The worker then exits without the line.
 - An earlier release created the container, without a log, and had not stored
@@ -171,10 +173,14 @@ The outcome is still `UNKNOWN` in these cases:
 
 If the line could still decide the outcome but the engine cannot show the log,
 the attempt stays on `HOLD` and the next reconciliation asks again. If the log
-stays unreadable, `cancel` releases the slot and records `CANCELLED`. The line
-protects against a lost or invented exit code, not against the test itself.
-Test code runs as the same user as the worker and could write such a line. Run
-[reviewed workloads](../SECURITY.md) only.
+stays unreadable, `cancel` releases the slot and records `CANCELLED`. A
+controller cannot cancel a job on a [paired host](peers.md). Run
+`roplu --home ~/.local/share/roplu-peer cancel ID` on that host with the same
+ID, then `peer recover` on the controller.
+
+The line protects against a lost or invented exit code, not against the test
+itself. Test code runs as the same user as the worker and could write such a
+line. Run [reviewed workloads](../SECURITY.md) only.
 
 Docker writes an exit code itself when it crashes and loses track of a
 container. Current releases write 255. Docker Engine 24.0.0 to 24.0.2 writes
