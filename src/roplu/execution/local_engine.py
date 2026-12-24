@@ -12,7 +12,7 @@ from roplu.execution.preflight import EndpointError, PreflightError, PreflightTi
 
 # A release number, then perhaps a suffix as in 20.10.24+dfsg1 or 24.0.3-rc.1.
 _RELEASE = re.compile(
-    r"([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})([-+~][0-9A-Za-z.+~-]+)?"
+    r"([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})([-+~][0-9A-Za-z][0-9A-Za-z.+~-]*)?"
 )
 # From the first release until the second, an engine restores a container after a
 # crash with exit code 0, so a test that never finished looks like a pass

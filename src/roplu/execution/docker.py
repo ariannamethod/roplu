@@ -243,7 +243,7 @@ class Docker(LocalEngine):
                 "{{.HostConfig.LogConfig.Type}}",
                 container_id,
             )
-            # Releases up to 0.3.2 created their containers without a log.
+            # Earlier releases created their containers without a log.
             if driver != "none":
                 raise
             log = b""

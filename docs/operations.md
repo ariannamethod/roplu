@@ -131,21 +131,25 @@ its input and the exit code that the engine reports. Two lines with different
 codes confirm neither. A stored outcome is final. A later hold, cancellation
 request or failed cleanup does not change it. A hold keeps its first cause. If
 a controller reaches its timeout during another hold and is then lost, that
-timeout is not on record and the line decides.
+timeout is not on record, so recovery does not stop the container. Either the
+worker's own deadline ends it and the line decides, or `cancel` ends it.
 
 | Exit code | What the matching line confirms | Outcome |
 | --- | --- | --- |
 | `0` | The test run passed. | `SUCCEEDED` |
 | `1` | The test run failed after every test file had started. Usually a test failed, but Node's test runner also exits with 1 when it fails itself. | `FAILED` |
-| `2` | The test run was killed after a test file had started. | `FAILED` |
+| `2` | The test run was killed after a test file had started. The kill can come from outside the test, and other test files may not have run. | `FAILED` |
 | `124` | The worker's deadline passed after a test file had started. | `TIMEOUT` |
+
+A test file counts as started once Node runs its process, even if the file then
+fails to load.
 
 Without that line, or with any other code, the outcome is `UNKNOWN`. The
 record keeps the code and the slot is still released after cleanup. `UNKNOWN`
-does not say that a test failed. Releases up to 0.3.2 had no such line. Unless
-a cancellation, a timeout, a lost dispatch or a lost worker came first, they
-recorded 0 as `SUCCEEDED` and any other code as `FAILED`, even for an end that
-nobody had observed. Existing records are not rewritten.
+does not say that a test failed. Earlier releases had no such line. Unless a
+cancellation, a timeout, a lost dispatch or a lost worker came first, those up
+to 0.3.2 recorded 0 as `SUCCEEDED` and any other code as `FAILED`, even for an
+end that nobody had observed. Existing records are not rewritten.
 
 The line also settles an attempt whose end nobody watched, for example after
 a lost dispatch, a lost worker or an unreachable engine. It shows that the
@@ -154,16 +158,19 @@ The outcome is still `UNKNOWN` in these cases:
 
 - The engine or the host went down before the engine recorded the exit, and
   the code that the engine reports later does not match the line.
+- A signal ended the worker before it wrote the line, for example because the
+  engine was stopped or the container was killed.
 - The worker had no result to confirm. It exits with 2 and writes no line if
   it rejects its input, cannot start every test file, or loses its test runner
   or reaches its deadline before the first test file starts.
 - Other output pushed the line out of the log, which holds about 16 KB.
 - The log took no data for a second. The worker then exits without the line.
-- Version 0.3.2 or earlier created the container, without a log, and had not
-  stored an outcome yet.
+- An earlier release created the container, without a log, and had not stored
+  an outcome yet.
 
 If the line could still decide the outcome but the engine cannot show the log,
-the attempt stays on `HOLD` and the next reconciliation asks again. The line
+the attempt stays on `HOLD` and the next reconciliation asks again. If the log
+stays unreadable, `cancel` releases the slot and records `CANCELLED`. The line
 protects against a lost or invented exit code, not against the test itself.
 Test code runs as the same user as the worker and could write such a line. Run
 [reviewed workloads](../SECURITY.md) only.
@@ -172,10 +179,10 @@ Docker writes an exit code itself when it crashes and loses track of a
 container. Current releases write 255. Docker Engine 24.0.0 to 24.0.2 writes
 0, which looks like a passing test, so preflight refuses those releases for
 new work ([moby/moby#45801](https://github.com/moby/moby/pull/45801)).
-If one takes over during a run, the worker's line still exposes such a 0.
-Attempts that already started there can still be reconciled, and a fleet plan
-can still drain the host. If the engine crashed during a run there, do not
-rely on a `SUCCEEDED` that Roplu 0.3.2 or earlier recorded.
+If one takes over during a run, such a 0 counts only if the worker's line
+confirms it. Attempts that already started there can still be reconciled, and
+a fleet plan can still drain the host. If the engine crashed during a run
+there, do not rely on a `SUCCEEDED` that Roplu 0.3.2 or earlier recorded.
 
 `pids` must be at least 20 to start a test. With fewer processes and threads
 the worker cannot run even one trivial test file: it hangs or fails without

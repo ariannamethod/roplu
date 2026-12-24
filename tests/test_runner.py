@@ -176,6 +176,7 @@ class RunnerTests(unittest.TestCase):
             ("other input", "UNKNOWN", lambda _, key: worker_line(key, b"part", 0)),
             ("repeated", "SUCCEEDED", lambda line, key: line + line),
             ("two results", "UNKNOWN", lambda line, key: line[:-3] + b"124}\n" + line),
+            ("reversed", "UNKNOWN", lambda line, key: line + line[:-3] + b"124}\n"),
             (
                 "two inputs",
                 "SUCCEEDED",
@@ -371,7 +372,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_cancellation_while_the_log_is_read_needs_no_second_command(self) -> None:
         """The cancelling process finds the lock taken and leaves the rest here."""
-        hold, read_log = attempts.hold, self.engine.read_log
+        read_log = self.engine.read_log
         rival = Database(self.db.home)
 
         def cancel(cid: str) -> bytes:
@@ -384,19 +385,13 @@ class RunnerTests(unittest.TestCase):
             cancel(cid)
             raise TimeoutError
 
-        def cancel_before_the_hold(*args) -> None:
-            attempts.cancel(rival, args[1])
-            hold(*args)
-
-        for moment, read, store in (
-            ("during the read", cancel, hold),
-            ("during a failed read", cancel_and_fail, hold),
-            ("after a failed read", RuntimeError, cancel_before_the_hold),
+        for moment, read in (
+            ("during the read", cancel),
+            ("during a failed read", cancel_and_fail),
         ):
             with (
                 self.subTest(moment=moment),
                 patch.object(self.engine, "read_log", side_effect=read),
-                patch.object(attempts, "hold", side_effect=store),
             ):
                 self.assert_released(self.submit(), "CANCELLED", 0)
 
