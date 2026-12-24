@@ -205,7 +205,6 @@ class DoctorTests(unittest.TestCase):
             "24.0.2+azure-1",
             "24.0.2-1~deb12u1",
             "24.0.0-rc.2",
-            "24.0.3-rc.1",  # The fix arrived in 24.0.3 itself.
         ):
             with self.subTest(version=version):
                 self.run.reset_mock()
@@ -219,7 +218,7 @@ class DoctorTests(unittest.TestCase):
             "20.10.24+dfsg1",
             "23.0.6",
             "24.0.3",
-            "24.0.3-1",
+            "24.0.3+azure-1",
             "24.0.20",
             "24.1.0",
             "28.0.0-rc.1",
@@ -243,6 +242,10 @@ class DoctorTests(unittest.TestCase):
             "24.0.2garbage",
             "24.0",
             "24.0.2.1",
+            "24.0.3-rc.1",  # Possibly from before the fix, which came with 24.0.3.
+            "24.0.3~rc.1",
+            "24.0.3-preview.1",
+            "29.10.2+",
             "development",
             "   ",
         ):

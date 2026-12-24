@@ -10,7 +10,6 @@ from roplu.state.db import Database
 from roplu.state.locking import exclusive
 from roplu.execution.workload import revision
 
-_TIMEOUT_HOLD = "timeout pending terminal verification"
 _LAUNCH_HOLD = "dispatch unconfirmed"
 # The worker exits 1 when its test run fails and 124 at its own deadline. Any
 # other nonzero code may come from the engine, a signal or a rejected input.
@@ -47,7 +46,7 @@ def _artifact(attempt: dict[str, Any], terminal: dict[str, Any]) -> bytes:
 def _outcome(attempt: dict[str, Any], timed_out: bool, code: int) -> str:
     if attempt["cancel_requested"]:
         return "CANCELLED"
-    if timed_out or attempt["reason"] == _TIMEOUT_HOLD:
+    if timed_out or attempt["reason"] == attempts.TIMEOUT_HOLD:
         return "TIMEOUT"
     if attempt["phase"] == "HOLD":
         # Something was lost before anyone observed the end. If that was the engine,
@@ -97,9 +96,13 @@ def _close(
         ):
             raise ValueError("unverified exit")
         if terminal is None:
-            outcome = _outcome(attempts.fetch(db, key), timed_out, code)
-            terminal = {**identity, "exit_code": code, "outcome": outcome}
-            attempts.stage(db, key, terminal, _artifact(attempt, terminal))
+
+            def receipt(current: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
+                outcome = _outcome(current, timed_out, code)
+                observed = {**identity, "exit_code": code, "outcome": outcome}
+                return observed, _artifact(current, observed)
+
+            terminal = attempts.conclude(db, key, receipt)
         elif terminal["exit_code"] != code:
             raise ValueError("exit changed after staging")
 
@@ -124,7 +127,9 @@ def finish(
         _close(db, backend, attempt, timed_out)
     except (OSError, RuntimeError, ValueError):
         # Backend exception text can include local data. Keep a stable cause only.
-        reason = _TIMEOUT_HOLD if timed_out else "terminal or cleanup unconfirmed"
+        reason = (
+            attempts.TIMEOUT_HOLD if timed_out else "terminal or cleanup unconfirmed"
+        )
         attempts.hold(db, attempt_id, reason)
     return attempts.fetch(db, attempt_id)
 

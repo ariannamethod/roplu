@@ -121,13 +121,14 @@ Three facts decide the outcome before any exit code, in this order:
 3. A hold that began before anyone observed the end, for example after a lost
    dispatch, a lost worker or an unreachable engine: `UNKNOWN`.
 
-Otherwise the container's `exit_code` decides.
+Otherwise the container's `exit_code` decides. A stored outcome is final. A
+later hold, cancellation request or failed cleanup does not change it.
 
 | Exit code | Where it comes from | Outcome |
 | --- | --- | --- |
 | `0` | The test run passed. | `SUCCEEDED` |
 | `1` | The test run failed. Usually a test failed, but Node's test runner also exits with 1 when it fails itself. | `FAILED` |
-| `124` | The test run reached the worker's deadline. | `TIMEOUT` |
+| `124` | The worker's deadline passed after it had accepted its input. The deadline also covers reading that input, so after a late input no test file may have started. | `TIMEOUT` |
 | `2` | There is no test result. The worker rejected its input, did not get all of it before its deadline, or lost its test runner. | `UNKNOWN` |
 | Any other code | The engine, a signal or a worker that could not start. | `UNKNOWN` |
 
@@ -140,12 +141,16 @@ Docker writes an exit code itself when it crashes and loses track of a
 container. Current releases write 255. Docker Engine 24.0.0 to 24.0.2 writes
 0, which looks like a passing test, so preflight refuses those releases for
 new work ([moby/moby#45801](https://github.com/moby/moby/pull/45801)).
-Attempts that already started there can still be reconciled, and a fleet plan
-can still drain the host. If the engine crashed during a run there, do not
-rely on a `SUCCEEDED` that Roplu 0.3.2 or earlier recorded.
+Roplu checks the release only before it starts a test, so do not install one
+of them while attempts are pending. Attempts that already started there can
+still be reconciled, and a fleet plan can still drain the host. If the engine
+crashed during a run there, do not rely on a `SUCCEEDED` that Roplu 0.3.2 or
+earlier recorded.
 
-`pids` must be at least 20. With fewer processes and threads the worker
-cannot run even one trivial test file: it hangs or fails without running it.
+`pids` must be at least 20 to start a test. With fewer processes and threads
+the worker cannot run even one trivial test file: it hangs or fails without
+running it. Commands for existing attempts still accept an older
+configuration with a lower value.
 
 ### Continue a bounded recovery pass in Python
 

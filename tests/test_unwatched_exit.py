@@ -124,6 +124,7 @@ class UnwatchedExitTests(unittest.TestCase):
         held = self.submit()
         self.assertEqual((held["phase"], held["terminal"]), ("HOLD", None))
         # The worker then waits for input that never ends, until its own deadline.
+        # Up to 0.3.2 it exited with 124 there, although no test had started.
         self.cli.status, self.cli.code = "exited", 124
         self.assert_closed(self.reconcile(held["id"]), "UNKNOWN", 124)
 

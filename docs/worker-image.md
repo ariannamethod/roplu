@@ -15,9 +15,10 @@ gets an empty environment.
 
 The worker starts its own timer before reading stdin. Waiting for EOF and
 running all tests share one budget. When the timer expires, the worker exits
-with 124 if tests were running, or with 2 if its input was still incomplete.
-This also ends a container whose controller disappeared. Reconciliation then
-records `UNKNOWN`, because nobody observed that end. In the required private
+with 124 if it had accepted its input, or with 2 if the input was still
+incomplete. This also ends a container whose controller disappeared.
+Reconciliation then records `UNKNOWN`, because nobody observed that end, or
+`CANCELLED` if a cancellation was requested. In the required private
 PID namespace, Docker's init exits with the worker and the container stops.
 Run the worker only in a container with this isolation.
 

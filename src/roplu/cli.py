@@ -24,7 +24,7 @@ from roplu.integrations.extensions import export_record
 from roplu.state import documents
 from roplu.workers import fleet, health, planning, peers, registry
 from roplu.api import metrics, views
-from roplu.state.config import Config, load_config
+from roplu.state.config import Config, LimitsError, load_config, require_runnable
 from roplu.state.db import Database
 from roplu.execution.docker import Docker
 from roplu.execution.preflight import EndpointError, PreflightError, PreflightTimeout
@@ -349,6 +349,7 @@ def _run(args: argparse.Namespace) -> int:
         return 0
     cfg = load_config(args.config, home=args.home)
     if args.command == "validate":
+        require_runnable(cfg.limits())
         _show(args, {"valid": True})
         return 0
     if args.command == "doctor":
@@ -402,7 +403,7 @@ def main(argv: list[str] | None = None) -> int:
     code = 3
     try:
         return _run(args)
-    except (fleet.FleetConflict, peers.PeerError) as exc:
+    except (fleet.FleetConflict, peers.PeerError, LimitsError) as exc:
         code, message = 2, str(exc)
     except KeyError:
         code, message = 2, "Requested identifier or artifact not found."

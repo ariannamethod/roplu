@@ -99,11 +99,20 @@ class DockerTests(unittest.TestCase):
         self.engine.remove(ATTEMPT, CID)
         self.cli.assert_called_with("container", "rm", CID)
 
-    def test_observation_for_a_drain_does_not_ask_for_the_release(self) -> None:
+    def test_observation_for_a_drain_checks_all_but_the_release(self) -> None:
         self.cli.side_effect = ["daemon", "linux/amd64", "daemon"]
         self.assertEqual(self.engine.observe(), "linux/amd64")
-        for call in self.cli.call_args_list:
-            self.assertNotIn("ServerVersion", call.args[-1])
+        engine = ("info", "--format", "{{.ID}}")
+        image = ("image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", IMAGE)
+        self.assertEqual(
+            [call.args for call in self.cli.call_args_list], [engine, image, engine]
+        )
+        for replies in (["other"], ["daemon", "linux/amd64", "other"]):
+            with self.subTest(replies=replies):
+                self.cli.side_effect = replies
+                with self.assertRaises(PreflightError) as caught:
+                    self.engine.observe()
+                self.assertEqual(caught.exception.code, "docker_engine_changed")
 
     def test_exact_recovery_and_exit(self) -> None:
         self.observe()
@@ -193,6 +202,7 @@ class DockerTests(unittest.TestCase):
             self.engine.inspect(ATTEMPT, CID[:12])
         with self.assertRaises(ValueError):
             self.engine.inspect(".*", None)
-        with self.assertRaises(ValueError):
-            self.engine.create(ATTEMPT, {**LIMITS, "pids": -1})
+        for pids in (-1, 19, 1025):
+            with self.subTest(pids=pids), self.assertRaises(ValueError):
+                self.engine.create(ATTEMPT, {**LIMITS, "pids": pids})
         self.cli.assert_not_called()

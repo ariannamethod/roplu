@@ -124,7 +124,10 @@ _TRANSITIONS = {
         {"RESERVED", "STARTING", "HOLD"},
         {"phase", "terminal", "outcome", "artifact_digest"},
     ),
-    "HOLD": ({"RESERVED", "STARTING", "RUNNING", "VERIFYING"}, {"phase", "reason"}),
+    "HOLD": (
+        {"RESERVED", "STARTING", "RUNNING", "VERIFYING", "HOLD"},
+        {"phase", "reason"},
+    ),
     "CANCEL_REQUESTED": (
         {"RESERVED", "STARTING", "RUNNING", "VERIFYING", "HOLD"},
         {"cancel_requested"},
@@ -200,7 +203,12 @@ def _history_matches(events: list, attempt: dict) -> bool:
             elif changes["phase"] != kind:
                 return False
             if kind == "HOLD" and (
-                not isinstance(changes["reason"], str) or not changes["reason"].strip()
+                not isinstance(changes["reason"], str)
+                or not changes["reason"].strip()
+                or (
+                    state["phase"] == "HOLD"
+                    and not attempts._overrides(state, changes["reason"])
+                )
             ):
                 return False
             if state["terminal"] is not None:

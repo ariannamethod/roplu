@@ -10,22 +10,25 @@ from urllib.parse import urlsplit
 
 from roplu.execution.preflight import EndpointError, PreflightError, PreflightTimeout
 
-_RELEASE = re.compile(
-    r"([0-9]+)\.([0-9]+)\.([0-9]+)(-(?:alpha|beta|rc|dev)[0-9.]*)?(?:[-+~].*)?"
-)
-# From the first number up to the second, an engine restores a container after a
-# crash with exit code 0, so a test that never finished looks like a pass. Fixed
-# in 24.0.3 (moby/moby#45801).
-_MISREPORTS_CRASH = ((24, 0, 0, 0), (24, 0, 3, 1))
+# A release number, then perhaps a suffix as in 20.10.24+dfsg1 or 24.0.3-rc.1.
+_RELEASE = re.compile(r"([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})([-+~].+)?")
+# From the first release until the second, an engine restores a container after a
+# crash with exit code 0, so a test that never finished looks like a pass
+# (moby/moby#45801).
+_BROKEN, _FIXED = (24, 0, 0), (24, 0, 3)
 
 
-def _release(version: str) -> tuple[int, int, int, int] | None:
-    """Parse the release number. A prerelease sorts before its release."""
+def _misreports_crash(version: str) -> bool | None:
+    """Return None if the version does not tell."""
     found = _RELEASE.fullmatch(version)
     if found is None:
         return None
-    major, minor, patch, prerelease = found.groups()
-    return int(major), int(minor), int(patch), 0 if prerelease else 1
+    major, minor, patch, suffix = found.groups()
+    release = int(major), int(minor), int(patch)
+    if release == _FIXED and suffix and not suffix.startswith("+"):
+        # Possibly a preview from before the fix. Any other number decides alone.
+        return None
+    return _BROKEN <= release < _FIXED
 
 
 class LocalEngine:
@@ -127,13 +130,13 @@ class LocalEngine:
             raise PreflightError(
                 "docker_engine_changed", "Docker daemon identity changed"
             )
-        release = _release(fields[1])
-        if release is None:
+        affected = _misreports_crash(fields[1])
+        if affected is None:
             raise PreflightError(
                 "docker_engine_version_unverified",
                 "Docker Engine reports a release that Roplu does not recognize",
             )
-        if _MISREPORTS_CRASH[0] <= release < _MISREPORTS_CRASH[1]:
+        if affected:
             raise PreflightError(
                 "docker_engine_version_unsupported",
                 "Docker Engine 24.0.0 to 24.0.2 can report a crashed test as passed; "

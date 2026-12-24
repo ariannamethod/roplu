@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from fake_engine import FakeEngine
-from roplu.execution import attempts, runner
+from roplu.execution import attempts, recovery, runner
 from roplu.state.config import IMAGE, Config
 from roplu.state.db import Database
 from roplu.workers.inventory import snapshot
@@ -191,6 +191,40 @@ class RunnerTests(unittest.TestCase):
                     (row["phase"], row["outcome"], row["exit_code"]),
                     ("RELEASED", outcome, 0),
                 )
+
+    def test_controller_timeout_replaces_an_earlier_cause_of_the_hold(self) -> None:
+        self.engine.timeout = True
+        self.engine.on_start = lambda key: recovery.mark_lost(self.db, "worker")
+        with patch.object(self.engine, "stop", side_effect=RuntimeError):
+            held = self.submit()
+        attempts.hold(self.db, held["id"], "recovery unconfirmed")
+        held = attempts.fetch(self.db, held["id"])
+        self.assertEqual(
+            (held["phase"], held["reason"]), ("HOLD", attempts.TIMEOUT_HOLD)
+        )
+        self.engine.containers[held["container_id"]].update(
+            status="exited", exit_code=143
+        )
+        with exclusive(self.db.home, held["id"]):
+            row = runner.finish(self.db, self.engine, held["id"])
+        self.assertEqual(
+            (row["phase"], row["outcome"], row["exit_code"]),
+            ("RELEASED", "TIMEOUT", 143),
+        )
+
+    def test_cancellation_counts_until_the_outcome_is_stored(self) -> None:
+        conclude = attempts.conclude
+
+        def cancelled_meanwhile(db, key, build) -> dict:
+            attempts.cancel(db, key)
+            return conclude(db, key, build)
+
+        with patch.object(attempts, "conclude", side_effect=cancelled_meanwhile):
+            row = self.submit()
+        self.assertEqual(
+            (row["phase"], row["outcome"], row["exit_code"]),
+            ("RELEASED", "CANCELLED", 0),
+        )
 
     def test_no_other_code_decides_an_outcome(self) -> None:
         watched = {"cancel_requested": 0, "reason": None, "phase": "RUNNING"}

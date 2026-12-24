@@ -60,6 +60,7 @@ stateDiagram-v2
     STARTING --> HOLD
     RUNNING --> HOLD
     VERIFYING --> HOLD
+    HOLD --> HOLD : controller timeout
     HOLD --> VERIFYING
     HOLD --> RELEASED : staged evidence and confirmed absence
     RELEASED --> [*]
@@ -75,7 +76,9 @@ attempts on `HOLD`. Append events and deduplicate receipts so late or repeated
 reports cannot authorize release.
 
 The CLI and worker enforce independent deadlines. The worker timer covers
-stdin and the test process. A timeout can trigger a stop request. Release
+stdin and the test process. A timeout can trigger a stop request. If that
+stop stays unconfirmed, the timeout replaces an earlier cause of the hold,
+because it decides the outcome. The event history keeps both. Release
 requires a matching ID and labels, observed terminal state, verified
 removal and a stored artifact. If a crash follows staging, a matching
 terminal receipt and artifact can survive on HOLD. The next check must

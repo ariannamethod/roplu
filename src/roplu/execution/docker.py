@@ -8,7 +8,7 @@ from typing import Any
 from roplu.execution.local_engine import LocalEngine
 from roplu.execution.preflight import PreflightError, PreflightTimeout
 from roplu.execution.workload import MAX_BYTES
-from roplu.state.config import AMD64_CONFIG, IMAGE
+from roplu.state.config import AMD64_CONFIG, IMAGE, MIN_PIDS
 
 _CONTAINER = re.compile("[a-f0-9]{64}")
 _ATTEMPT = re.compile("[a-f0-9]{32}")
@@ -35,7 +35,7 @@ def _quotas(limits: dict[str, int | float]) -> tuple[str, ...]:
         and type(cpus) is float
         and 0.01 <= cpus <= 8
         and type(pids) is int
-        and 1 <= pids <= 1024
+        and MIN_PIDS <= pids <= 1024
         and type(timeout) is int
         and 1 <= timeout <= 3600
     ):

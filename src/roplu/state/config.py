@@ -85,8 +85,21 @@ def validate_limits(limits: dict[str, int | float]) -> None:
 
 # The worker, its test runner and one test file are three Node processes with several
 # threads each. Below this limit the worker hangs or fails without running a test, as
-# measured on Docker Engine 24.0.3 and 29.10.2. Older evidence can carry less.
-_MIN_PIDS = 20
+# measured on Docker Engine 24.0.3 and 29.10.2.
+MIN_PIDS = 20
+
+
+class LimitsError(ValueError):
+    """Limits that a record or a configuration can carry, but no test can run with."""
+
+
+def require_runnable(limits: dict[str, int | float]) -> None:
+    """Refuse new work that could not run. Attempts from older releases stay usable."""
+    if limits["pids"] < MIN_PIDS:
+        raise LimitsError(
+            f"pids must be from {MIN_PIDS} to 1024 to run a test. "
+            "Change it in the configuration. Existing attempts are not affected."
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,8 +114,6 @@ class Config:
     def __post_init__(self) -> None:
         object.__setattr__(self, "home", _state_path(self.home))
         validate_limits(self.limits())
-        if self.pids < _MIN_PIDS:
-            raise ValueError(f"pids must be an integer from {_MIN_PIDS} to 1024")
         if (
             type(self.heartbeat_ttl_s) is not int
             or not 1 <= self.heartbeat_ttl_s <= 86400
