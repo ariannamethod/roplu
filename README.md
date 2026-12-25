@@ -1,7 +1,7 @@
 <a href="https://www.roplu.com/">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/readme-dark.svg">
-    <img src="docs/brand/readme-light.svg" width="256" alt="Roplu">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sipyourdrink-ltd/roplu/main/docs/brand/readme-dark.svg">
+    <img src="https://raw.githubusercontent.com/sipyourdrink-ltd/roplu/main/docs/brand/readme-light.svg" width="256" alt="Roplu">
   </picture>
 </a>
 
@@ -251,9 +251,9 @@ Keep the server off shared hosts, proxies and tunnels. See [Security](SECURITY.m
 ## Projects we recommend
 
 <p>
-  <a href="https://trace.agentrust-io.com/#gh-light-mode-only"><img alt="Roplu recommends TRACE" src="docs/brand/recommendations/roplu-recommends-trace-light.svg?v=editorial-2#gh-light-mode-only" height="20"></a><a href="https://trace.agentrust-io.com/#gh-dark-mode-only"><img alt="Roplu recommends TRACE" src="docs/brand/recommendations/roplu-recommends-trace-dark.svg?v=editorial-2#gh-dark-mode-only" height="20"></a>
-  <a href="https://agentrust-io.com/#gh-light-mode-only"><img alt="Roplu recommends AgenTrust" src="docs/brand/recommendations/roplu-recommends-agentrust-light.svg?v=editorial-2#gh-light-mode-only" height="20"></a><a href="https://agentrust-io.com/#gh-dark-mode-only"><img alt="Roplu recommends AgenTrust" src="docs/brand/recommendations/roplu-recommends-agentrust-dark.svg?v=editorial-2#gh-dark-mode-only" height="20"></a>
-  <a href="https://claude.com/#gh-light-mode-only"><img alt="Roplu recommends Claude" src="docs/brand/recommendations/roplu-recommends-claude-light.svg?v=editorial-2#gh-light-mode-only" height="20"></a><a href="https://claude.com/#gh-dark-mode-only"><img alt="Roplu recommends Claude" src="docs/brand/recommendations/roplu-recommends-claude-dark.svg?v=editorial-2#gh-dark-mode-only" height="20"></a>
+  <a href="https://trace.agentrust-io.com/#gh-light-mode-only"><img alt="Roplu recommends TRACE" src="https://raw.githubusercontent.com/sipyourdrink-ltd/roplu/main/docs/brand/recommendations/roplu-recommends-trace-light.svg?v=editorial-2#gh-light-mode-only" height="20"></a><a href="https://trace.agentrust-io.com/#gh-dark-mode-only"><img alt="Roplu recommends TRACE" src="https://raw.githubusercontent.com/sipyourdrink-ltd/roplu/main/docs/brand/recommendations/roplu-recommends-trace-dark.svg?v=editorial-2#gh-dark-mode-only" height="20"></a>
+  <a href="https://agentrust-io.com/#gh-light-mode-only"><img alt="Roplu recommends AgenTrust" src="https://raw.githubusercontent.com/sipyourdrink-ltd/roplu/main/docs/brand/recommendations/roplu-recommends-agentrust-light.svg?v=editorial-2#gh-light-mode-only" height="20"></a><a href="https://agentrust-io.com/#gh-dark-mode-only"><img alt="Roplu recommends AgenTrust" src="https://raw.githubusercontent.com/sipyourdrink-ltd/roplu/main/docs/brand/recommendations/roplu-recommends-agentrust-dark.svg?v=editorial-2#gh-dark-mode-only" height="20"></a>
+  <a href="https://claude.com/#gh-light-mode-only"><img alt="Roplu recommends Claude" src="https://raw.githubusercontent.com/sipyourdrink-ltd/roplu/main/docs/brand/recommendations/roplu-recommends-claude-light.svg?v=editorial-2#gh-light-mode-only" height="20"></a><a href="https://claude.com/#gh-dark-mode-only"><img alt="Roplu recommends Claude" src="https://raw.githubusercontent.com/sipyourdrink-ltd/roplu/main/docs/brand/recommendations/roplu-recommends-claude-dark.svg?v=editorial-2#gh-dark-mode-only" height="20"></a>
 </p>
 
 ## Contributing and license

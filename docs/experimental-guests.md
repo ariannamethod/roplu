@@ -5,8 +5,9 @@ It targets a disposable x86_64 macOS guest under QEMU TCG on a Linux host.
 **Live guest boot, Xcode, UI tests and parallel throughput remain unverified.**
 The adapter tests use local subprocesses and synthetic records.
 
-Apple's license allows macOS only on Apple-branded computers. Check the license
-of your macOS version before you prepare a guest.
+Apple's license allows macOS only on Apple-branded computers. Its permission for
+virtual machines covers only such computers that already run macOS. Check the
+license of your macOS version before you prepare a guest.
 
 The harness owns the VM slot and teardown. This bridge reads its protocol v1
 evidence into a separate `roplu.experimental.guest.v1` receipt. It leaves

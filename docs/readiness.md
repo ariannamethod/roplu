@@ -1,6 +1,6 @@
 # Roplu readiness matrix
 
-**0.3.0.** One trusted operator can run a
+One trusted operator can run a
 bounded Node test on a local Docker worker, inspect the result and reconcile
 an interrupted attempt. Explicit withdrawal covers proven non-execution.
 An uncertain launch can still block its slot and maintenance. Start with the [worked example](demo.md).
