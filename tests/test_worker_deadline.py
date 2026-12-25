@@ -6,6 +6,7 @@ from time import monotonic
 from unittest.mock import patch
 from uuid import uuid4
 
+from fake_engine import worker_line
 from roplu.execution import workload
 from roplu.execution.docker import Docker
 from roplu.execution.local_engine import LocalEngine
@@ -14,9 +15,9 @@ QUOTAS = {"memory_mb": 128, "cpus": 0.5, "pids": 48}
 
 
 class DeadlineTests(unittest.TestCase):
-    def test_only_the_validated_value_enters_the_container(self) -> None:
+    def test_only_validated_values_enter_the_container(self) -> None:
         with (
-            patch.dict(os.environ, {"ROPLU_TIMEOUT_S": "999"}),
+            patch.dict(os.environ, {"ROPLU_TIMEOUT_S": "999", "ROPLU_ATTEMPT": "x"}),
             patch.object(LocalEngine, "__init__", return_value=None),
             patch.object(LocalEngine, "verify"),
             patch.object(LocalEngine, "command", return_value="c" * 64) as command,
@@ -27,10 +28,17 @@ class DeadlineTests(unittest.TestCase):
                 (dict(QUOTAS, timeout_s=3600), 3600),
             ):
                 with self.subTest(expected=expected):
-                    Docker().create(uuid4().hex, limits)
+                    key = uuid4().hex
+                    Docker().create(key, limits)
                     args = command.call_args.args
                     env = [arg for arg in args if arg.startswith(("--env", "-e="))]
-                    self.assertEqual(env, [f"--env=ROPLU_TIMEOUT_S={expected}"])
+                    self.assertEqual(
+                        env,
+                        [
+                            f"--env=ROPLU_TIMEOUT_S={expected}",
+                            f"--env=ROPLU_ATTEMPT={key}",
+                        ],
+                    )
 
     def test_invalid_timeout_rejected_before_docker(self) -> None:
         with (
@@ -76,6 +84,9 @@ class LiveWorkerDeadlineTests(unittest.TestCase):
         state = engine.inspect(key, cid)
         self.assertTrue(state is not None and state["status"] == "exited")
         self.assertEqual(state["exit_code"], code)
+        # An input that never completed cannot be named, so there is no line.
+        line = b"" if payload is None else worker_line(key, payload, code)
+        self.assertEqual(engine.read_log(cid), line)
         self.assertGreaterEqual(elapsed, timeout_s)
         self.assertLess(elapsed, 12)
 

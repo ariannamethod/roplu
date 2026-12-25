@@ -12,9 +12,9 @@ from roplu.execution.workload import revision
 
 _TIMEOUT_HOLD = "timeout pending terminal verification"
 _LAUNCH_HOLD = "dispatch unconfirmed"
-# The worker exits 1 when its test run fails and 124 at its own deadline. Any
-# other nonzero code may come from the engine, a signal or a rejected input.
-_WORKER_OUTCOMES = {0: "SUCCEEDED", 1: "FAILED", 124: "TIMEOUT"}
+# What an exit code means once the worker's own line confirms it. The worker
+# exits 2 when its test run was killed and 124 at its own deadline.
+_WORKER_OUTCOMES = {0: "SUCCEEDED", 1: "FAILED", 2: "FAILED", 124: "TIMEOUT"}
 
 
 def _daemon(backend: Backend, expected: str) -> None:
@@ -53,21 +53,42 @@ def _ended(attempt: dict[str, Any], timed_out: bool) -> str | None:
     return None
 
 
-def _outcome(attempt: dict[str, Any], timed_out: bool, code: int, trusted: bool) -> str:
+def _outcome(
+    attempt: dict[str, Any], timed_out: bool, code: int, confirmed: bool
+) -> str:
     ended = _ended(attempt, timed_out)
     if ended is not None:
         return ended
-    if attempt["phase"] == "HOLD" or not trusted:
-        # Something was lost before the end was stored, or this release misreports.
-        # The code can then be the engine's own. Some releases write 0 after a crash.
-        return "UNKNOWN"
-    return _WORKER_OUTCOMES.get(code, "UNKNOWN")
+    return _WORKER_OUTCOMES.get(code, "UNKNOWN") if confirmed else "UNKNOWN"
 
 
-def _trusted(backend: Backend) -> bool:
-    """Ask the engine that reports the end. Another one may have admitted the work."""
-    misreports = getattr(backend, "misreports_crash", None)
-    return misreports is None or not misreports()
+def _confirmed(backend: Backend, attempt: dict[str, Any], code: int) -> bool:
+    """Find the line that the worker writes after its test run and before it exits.
+
+    An exit code can also come from a signal or from the engine. The line binds it
+    to this attempt and its complete input, even if the attached client was lost.
+    """
+    read_log = getattr(backend, "read_log", None)
+    if not callable(read_log):
+        return False
+    log = read_log(attempt["container_id"])
+    _daemon(backend, attempt["daemon_id"])
+    if not isinstance(log, bytes):
+        raise ValueError("unverified log")
+    line = json.dumps(
+        {
+            "roplu": 1,
+            "attempt": attempt["id"],
+            "input": attempt["input_revision"],
+            "exit": code,
+        },
+        separators=(",", ":"),
+    ).encode()
+    # A worker reports one result. Two different ones would confirm neither.
+    result = line[: line.rindex(b":")]
+    # Whatever follows the last newline is a line that was cut short.
+    complete = log.split(b"\n")[:-1]
+    return {entry for entry in complete if entry.startswith(result)} == {line}
 
 
 def _close(
@@ -109,13 +130,13 @@ def _close(
             raise ValueError("unverified exit")
         if terminal is None:
             possible = {
-                _outcome(attempt, timed_out, code, trust) for trust in (True, False)
+                _outcome(attempt, timed_out, code, line) for line in (True, False)
             }
-            # Ask only if the answer matters, because a failed question means HOLD.
-            trusted = len(possible) > 1 and _trusted(backend)
+            # Read only if the line matters, because a failed read means HOLD.
+            confirmed = len(possible) > 1 and _confirmed(backend, attempt, code)
 
             def receipt(latest: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
-                outcome = _outcome(latest, timed_out, code, trusted)
+                outcome = _outcome(latest, timed_out, code, confirmed)
                 observed = {**identity, "exit_code": code, "outcome": outcome}
                 return observed, _artifact(latest, observed)
 

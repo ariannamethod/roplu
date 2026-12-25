@@ -56,6 +56,8 @@ class DockerRecovery(unittest.TestCase):
             fresh = Docker()
             closed = recovery.reconcile(db, fresh, key)
             self.assertEqual(closed["phase"], "RELEASED")
+            # The worker finished, so its line proves the result without a reply.
+            self.assertEqual(closed["outcome"], "SUCCEEDED")
             self.assertIsNone(fresh.inspect(key, closed["container_id"]))
             self.assertEqual(recovery.reconcile(db, fresh, key), closed)
             heartbeat(db, "worker")

@@ -127,10 +127,16 @@ class Docker(LocalEngine):
             "--security-opt=no-new-privileges",
             "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777",
             "--workdir=/tmp",
-            "--log-driver=none",
+            # Room for the worker's own line. A host default of compress=true
+            # would keep a container with a single log file from starting.
+            "--log-driver=json-file",
+            "--log-opt=max-size=16k",
+            "--log-opt=max-file=1",
+            "--log-opt=compress=false",
             "--interactive",
             "--init",
             *quotas,
+            f"--env=ROPLU_ATTEMPT={attempt_id}",
             "--entrypoint",
             "node",
             self._reference,
@@ -222,6 +228,27 @@ class Docker(LocalEngine):
             attempt_id=attempt_id,
             daemon_id=self.daemon_id,
         )
+
+    def read_log(self, container_id: str) -> bytes:
+        """Return the worker's stdout. Raise if there is a log but no answer."""
+        if not _CONTAINER.fullmatch(container_id):
+            raise ValueError("invalid container ID")
+        try:
+            log = self.output("container", "logs", container_id)
+        except RuntimeError:
+            driver = self.command(
+                "container",
+                "inspect",
+                "--format",
+                "{{.HostConfig.LogConfig.Type}}",
+                container_id,
+            )
+            # Earlier releases created their containers without a log.
+            if driver != "none":
+                raise
+            log = b""
+        self.verify()
+        return log
 
     def verify_created(self, attempt_id: str, container_id: str) -> None:
         state = self.inspect(attempt_id, container_id)

@@ -62,17 +62,26 @@ The limits dictionary carries `cpus`, `memory_mb`, `pids`, and `timeout_s`.
 Inspection returns `daemon_id`, `attempt_id`, `container_id`, `status`
 (`created`, `running`, or `exited`) and integer `exit_code` in 0–255.
 Return the container's exit code as observed, even if a signal or the engine
-produced it. The bundled worker exits with 0 when the test run passed, 1 when
-it failed, 124 at its own deadline and 2 without a test result. Unless a
-cancellation, a controller timeout or a hold decides first, the runner maps
-0, 1 and 124 to an outcome and records any other code as `UNKNOWN`. If your
-engine can report a code that the container never returned, also provide
-`misreports_crash() -> bool`. The runner asks it before it accepts 0, 1 or 124.
+produced it. Whether it is the worker's own code is a matter of the
+[result evidence](#result-evidence).
 Only an exited observation supplies terminal evidence. Raise `RuntimeError`,
 `OSError`, or `ValueError` for failed or ambiguous observations. Recovery
 can inspect and clean up without starting the workload again. The runner
 owns the attempt lifecycle and checks terminal evidence, artifact and
 cleanup before releasing the slot. Neither interface approves a release.
+
+## Result evidence
+
+Unless a cancellation or the controller's own timeout decides first, the
+runner accepts an exit code only together with the
+[worker's own line](operations.md#what-an-exit-code-proves). To supply it,
+pass the attempt ID to the worker as `ROPLU_ATTEMPT` and implement
+`read_log(container_id) -> bytes`. Return exactly what the exited worker
+wrote to stdout, or `b""` if its container never had a log. Raise if there
+is a log that cannot be read now. The attempt then stays on hold and the
+next reconciliation asks again. A backend without this operation still
+releases its slots, but no test result can be confirmed and the outcome is
+`UNKNOWN`.
 
 ## Withdrawal evidence
 

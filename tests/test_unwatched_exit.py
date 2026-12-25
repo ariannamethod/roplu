@@ -10,7 +10,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from roplu.execution import recovery, runner
+from fake_engine import worker_line
+from roplu.execution import attempts, recovery, runner
 from roplu.execution.docker import Docker
 from roplu.execution.local_engine import LocalEngine
 from roplu.execution.workload import demo
@@ -25,11 +26,14 @@ class ScriptedCli:
     """Hold one container in memory and answer the CLI calls of the backend."""
 
     def __init__(self) -> None:
-        self.version = "24.0.3"
+        self.identity, self.version = "daemon", "24.0.3"
         self.online = True
         self.status: str | None = None
         self.code = 0
         self.attempt = ""
+        self.driver = "json-file"
+        # None stands for a request that the engine does not answer.
+        self.log: bytes | None = b""
         self.asked: list[str] = []
 
     def __call__(self, *args: str, **kwargs) -> str:
@@ -38,9 +42,9 @@ class ScriptedCli:
             raise RuntimeError("Docker info failed or returned excessive metadata")
         if args[0] == "info":
             if args[-1] == "{{.ID}}":
-                return "daemon"
+                return self.identity
             self.asked[-1] = "info version"
-            return json.dumps(["daemon", self.version])
+            return json.dumps([self.identity, self.version])
         if args[0] == "image":
             return "linux/amd64"
         action = args[1]
@@ -54,6 +58,8 @@ class ScriptedCli:
         if action == "ls":
             return CID if self.status else ""
         if action == "inspect":
+            if args[3] == "{{.HostConfig.LogConfig.Type}}":
+                return self.driver
             return json.dumps(
                 [CID, f"/roplu-{self.attempt}", self.attempt, IMAGE, self.status]
                 + [self.code, self.status == "running", ""]
@@ -63,8 +69,20 @@ class ScriptedCli:
             return ""
         raise AssertionError(args)
 
+    def output(self, *args: str) -> bytes:
+        if args != ("container", "logs", CID):
+            raise AssertionError(args)
+        if not self.online or self.log is None:
+            raise RuntimeError("Docker container failed or returned excessive metadata")
+        return self.log
+
     def on_start(self) -> None:
         raise NotImplementedError
+
+    def finish(self, code: int, *, line: int | None) -> None:
+        """End the container. The line, if any, can name another exit code."""
+        self.status, self.code = "exited", code
+        self.log = b"" if line is None else worker_line(self.attempt, demo(), line)
 
 
 class UnwatchedExitTests(unittest.TestCase):
@@ -75,6 +93,9 @@ class UnwatchedExitTests(unittest.TestCase):
         register(self.db, "node", "worker", "slot")
         self.cli = ScriptedCli()
         self.enterContext(patch.object(LocalEngine, "command", side_effect=self.cli))
+        self.enterContext(
+            patch.object(LocalEngine, "output", side_effect=self.cli.output)
+        )
         self.enterContext(
             patch("roplu.execution.local_engine.shutil.which", return_value="/docker")
         )
@@ -98,59 +119,106 @@ class UnwatchedExitTests(unittest.TestCase):
         )
         self.assertIsNone(self.cli.status)
 
+    def assert_held(self, row: dict) -> None:
+        self.assertEqual((row["phase"], row["terminal"]), ("HOLD", None))
+        self.assertIsNotNone(self.cli.status)
+
     def test_crash_that_an_affected_release_restores_as_zero(self) -> None:
         def crash() -> None:
             self.cli.online = False
 
         self.cli.on_start = crash
-        held = self.submit()
-        self.assertEqual((held["phase"], held["terminal"]), ("HOLD", None))
-        # The engine comes back with the same identity. Its release writes 0.
-        self.cli.online, self.cli.version = True, "24.0.2"
-        self.cli.status, self.cli.code = "exited", 0
-        self.cli.asked.clear()
-        self.assert_closed(self.reconcile(held["id"]), "UNKNOWN", 0)
-        # Recovery stays possible there. Only new work is refused.
-        self.assertNotIn("info version", self.cli.asked)
-        self.assertEqual(self.cli.asked.count("container rm"), 1)
-        with self.assertRaisesRegex(RuntimeError, "24.0.3"):
-            self.submit()
-
-    def test_affected_release_that_took_over_unnoticed(self) -> None:
-        # The engine was replaced and restarted between two calls of the controller.
-        for version, outcome in (
-            ("24.0.2", "UNKNOWN"),
-            ("unrecognized", "UNKNOWN"),
-            ("24.0.4", "SUCCEEDED"),
+        for line, outcome in (
+            (None, "UNKNOWN"),  # The crash came before the end of the test.
+            (1, "UNKNOWN"),  # The test had failed.
+            (0, "SUCCEEDED"),  # The test had passed.
         ):
-            with self.subTest(version=version):
-
-                def take_over(version: str = version) -> None:
-                    self.cli.version = version
-                    self.cli.status, self.cli.code = "exited", 0
-
+            with self.subTest(line=line):
                 self.cli.version = "24.0.3"
-                self.cli.on_start = take_over
+                held = self.submit()
+                self.assert_held(held)
+                # The engine comes back with the same identity. Its release writes 0.
+                self.cli.online, self.cli.version = True, "24.0.2"
+                self.cli.finish(0, line=line)
+                self.cli.asked.clear()
+                self.assert_closed(self.reconcile(held["id"]), outcome, 0)
+                # Recovery stays possible there. Only new work is refused.
+                self.assertNotIn("info version", self.cli.asked)
+                self.assertEqual(self.cli.asked.count("container rm"), 1)
+                with self.assertRaisesRegex(RuntimeError, "24.0.3"):
+                    self.submit()
+
+    def test_invented_zero_after_a_run_that_seemed_normal(self) -> None:
+        # The engine crashed and came back between two calls of the controller, so
+        # nothing but the line can tell.
+        for line, outcome in ((None, "UNKNOWN"), (1, "UNKNOWN"), (0, "SUCCEEDED")):
+            with self.subTest(line=line):
+
+                def crash_unnoticed(line: int | None = line) -> None:
+                    self.cli.finish(0, line=line)
+
+                self.cli.on_start = crash_unnoticed
                 self.assert_closed(self.submit(), outcome, 0)
+
+    def test_cancellation_does_not_hide_a_replaced_engine(self) -> None:
+        def replace_engine(*args: str) -> bytes:
+            attempts.cancel(self.db, self.cli.attempt)
+            self.cli.identity = "replacement"
+            raise RuntimeError
+
+        self.cli.on_start = lambda: self.cli.finish(0, line=0)
+        with patch.object(LocalEngine, "output", side_effect=replace_engine):
+            held = self.submit()
+        self.assert_held(held)
+        self.assertTrue(held["cancel_requested"])
+        self.assertNotIn("container rm", self.cli.asked)
+        self.cli.identity = "daemon"
+        self.assert_closed(self.reconcile(held["id"]), "CANCELLED", 0)
 
     def test_lost_connection_is_not_a_timed_out_test(self) -> None:
         def lose_connection() -> None:
             self.cli.status = "running"
 
         self.cli.on_start = lose_connection
+        for code, driver in (
+            (2, "json-file"),
+            # Up to 0.3.2 the worker exited with 124 there, although no test had
+            # started, and its container had no log.
+            (124, "none"),
+        ):
+            with self.subTest(code=code):
+                held = self.submit()
+                self.assert_held(held)
+                # The worker then waits for input that never ends, until its own
+                # deadline.
+                self.cli.finish(code, line=None)
+                self.cli.driver = driver
+                self.cli.log = None if driver == "none" else b""
+                self.assert_closed(self.reconcile(held["id"]), "UNKNOWN", code)
+
+    def test_result_waits_for_a_log_that_the_engine_does_not_show(self) -> None:
+        def finish_unread() -> None:
+            self.cli.finish(1, line=1)
+            self.cli.log = None
+
+        self.cli.on_start = finish_unread
         held = self.submit()
-        self.assertEqual((held["phase"], held["terminal"]), ("HOLD", None))
-        # The worker then waits for input that never ends, until its own deadline.
-        # Up to 0.3.2 it exited with 124 there, although no test had started.
-        self.cli.status, self.cli.code = "exited", 124
-        self.assert_closed(self.reconcile(held["id"]), "UNKNOWN", 124)
+        self.assert_held(held)
+        self.assert_held(self.reconcile(held["id"]))
+        self.cli.finish(1, line=1)
+        self.assert_closed(self.reconcile(held["id"]), "FAILED", 1)
 
     def test_watched_end_keeps_the_workers_result(self) -> None:
-        for code, outcome in ((0, "SUCCEEDED"), (1, "FAILED"), (124, "TIMEOUT")):
+        for code, outcome in (
+            (0, "SUCCEEDED"),
+            (1, "FAILED"),
+            (2, "FAILED"),
+            (124, "TIMEOUT"),
+        ):
             with self.subTest(code=code):
 
                 def finish(code: int = code) -> None:
-                    self.cli.status, self.cli.code = "exited", code
+                    self.cli.finish(code, line=code)
 
                 self.cli.on_start = finish
                 self.assert_closed(self.submit(), outcome, code)

@@ -114,7 +114,10 @@ class RecoveryTests(unittest.TestCase):
         self.assert_held(held)
         self.assertEqual(held["container_id"], cid)
         closed = self.restart(key)
-        self.assertEqual((closed["phase"], closed["outcome"]), ("RELEASED", "UNKNOWN"))
+        # The worker had finished and left its line before contact was lost.
+        self.assertEqual(
+            (closed["phase"], closed["outcome"]), ("RELEASED", "SUCCEEDED")
+        )
         self.assertEqual(self.engine.calls.count("start"), 1)
         self.assert_held(self.restart(extra))
 
@@ -243,6 +246,26 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual((row["phase"], row["outcome"]), ("RELEASED", "CANCELLED"))
         self.assertEqual(self.engine.calls.count("remove"), 1)
         self.assertEqual(self.engine.calls.count("start"), 1)
+
+    def test_cancellation_during_the_check_stops_the_container(self) -> None:
+        def detach(key: str) -> None:
+            raise OSError("disconnected")
+
+        self.engine.on_start = detach
+        key = self.submit()["id"]
+        inspect = self.engine.inspect
+
+        def cancelled_meanwhile(*args) -> dict | None:
+            attempts.cancel(self.db, key)
+            return inspect(*args)
+
+        with patch.object(self.engine, "inspect", side_effect=cancelled_meanwhile):
+            closed = self.restart(key)
+        self.assertEqual(
+            (closed["phase"], closed["outcome"], closed["exit_code"]),
+            ("RELEASED", "CANCELLED", 137),
+        )
+        self.assertEqual(self.engine.calls.count("stop"), 1)
 
     def test_owner_honors_a_cancellation_from_just_before_its_unlock(self) -> None:
         inspect, requests = self.engine.inspect, []

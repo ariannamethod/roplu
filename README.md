@@ -64,7 +64,9 @@ again. In a local Docker trial the submitting process stopped while the
 worker was running. The container exited with code `0`, but Roplu could
 no longer confirm that the worker received the full test. The result
 stayed `UNKNOWN`. After verifying cleanup, Roplu released the slot.
-The test was submitted once.
+The test was submitted once. The worker now also leaves
+[its own result](docs/operations.md#what-an-exit-code-proves) in the
+container's log, so reconciliation can settle such a case.
 
 ## What changed in 0.2.0
 

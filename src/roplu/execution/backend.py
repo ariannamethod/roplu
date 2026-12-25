@@ -4,7 +4,11 @@ from typing import Any, Protocol
 
 
 class Backend(Protocol):
-    """Protocol v1. Failed observations must raise, never masquerade as absence."""
+    """Protocol v1. Failed observations must raise, never masquerade as absence.
+
+    A backend can confirm a test result only if it also has
+    read_log(container_id) -> bytes, which returns the worker's exact stdout.
+    """
 
     @property
     def daemon_id(self) -> str: ...

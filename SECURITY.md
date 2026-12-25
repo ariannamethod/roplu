@@ -58,7 +58,10 @@ The CLI sends up to 32 top-level `.cjs` files as a JSON snapshot of at most
 The Docker profile disables external networking, drops all capabilities,
 sets no-new-privileges and uses a read-only root with a 16 MiB temporary
 filesystem at `/tmp`. It mounts neither host directories nor the Docker
-socket. Test output is discarded.
+socket. Test output is discarded. The worker writes
+[one line with its result](docs/operations.md#what-an-exit-code-proves) to
+the container's log. Docker keeps about 16 KB of that log on the host and
+deletes it with the container.
 
 Defaults per container are 0.5 CPU, 128 MiB memory and 48 PIDs. Enforcement
 depends on the engine and host. Budget for concurrent slots and monitor
