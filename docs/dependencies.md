@@ -47,7 +47,7 @@ request these files.
 | Type checking | `mypy==2.3.1` | `requirements-dev.txt` |
 | Test suite | `pytest==9.1.1`, including unittest cases and pytest compatibility tests | `requirements-dev.txt` |
 | Optional inventory tests | Terraform 1.14.8, OpenTofu 1.12.6, AWS 6.28.0, Google 7.15.0, AzureRM 4.57.0 and OCI 7.32.0 for mocked plans only | [Fleet](fleet.md) |
-| Browser tests | Playwright 1.62.0, Chrome, Firefox and WebKit | [Console](console.md) |
+| Browser tests | Playwright 1.66.1, Chrome, Firefox and WebKit | [Console](console.md) |
 | Optional scheduling and edge checks | Prefect 3.4.9 in a separate environment, Node for the edge tests | [Integrations](integrations.md) |
 | Local provider functions | Node 26.10.0, Miniflare 5.20261210.0 and esbuild 0.28.2 | [Provider lockfile](../deployment/provider-edge/package-lock.json), [local scope](provider-netlify.md) |
 | Optional workflow projection | Bernstein 4.0.0, Org Kit 0.2.0, Role Pack 0.1.0, reviewed Yople JSON | [Ecosystem](ecosystem.md) |

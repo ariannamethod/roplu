@@ -119,7 +119,7 @@ jobs:
           set -eu
           python3.12 -m venv "$RUNNER_TEMP/browser"
           py="$RUNNER_TEMP/browser/bin/python"
-          "$py" -m pip install playwright==1.62.0
+          "$py" -m pip install playwright==1.66.1
           "$py" -m playwright install --with-deps firefox webkit
           PYTHONPATH=src:tests "$py" -B console-ui/accessibility.py
           for browser in chrome webkit firefox; do
