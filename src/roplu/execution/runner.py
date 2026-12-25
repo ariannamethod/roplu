@@ -12,6 +12,9 @@ from roplu.execution.workload import revision
 
 _TIMEOUT_HOLD = "timeout pending terminal verification"
 _LAUNCH_HOLD = "dispatch unconfirmed"
+# The worker exits 1 when its test run fails and 124 at its own deadline. Any
+# other nonzero code may come from the engine, a signal or a rejected input.
+_WORKER_OUTCOMES = {0: "SUCCEEDED", 1: "FAILED", 124: "TIMEOUT"}
 
 
 def _daemon(backend: Backend, expected: str) -> None:
@@ -41,14 +44,30 @@ def _artifact(attempt: dict[str, Any], terminal: dict[str, Any]) -> bytes:
     return json.dumps(result, sort_keys=True, separators=(",", ":")).encode()
 
 
-def _outcome(attempt: dict[str, Any], timed_out: bool, code: int) -> str:
+def _ended(attempt: dict[str, Any], timed_out: bool) -> str | None:
+    """Return the outcome if the operator or this controller ended the run."""
     if attempt["cancel_requested"]:
         return "CANCELLED"
     if timed_out or attempt["reason"] == _TIMEOUT_HOLD:
         return "TIMEOUT"
-    if attempt["reason"] in (_LAUNCH_HOLD, "worker lost", "heartbeat expired"):
+    return None
+
+
+def _outcome(attempt: dict[str, Any], timed_out: bool, code: int, trusted: bool) -> str:
+    ended = _ended(attempt, timed_out)
+    if ended is not None:
+        return ended
+    if attempt["phase"] == "HOLD" or not trusted:
+        # Something was lost before the end was stored, or this release misreports.
+        # The code can then be the engine's own. Some releases write 0 after a crash.
         return "UNKNOWN"
-    return "FAILED" if code else "SUCCEEDED"
+    return _WORKER_OUTCOMES.get(code, "UNKNOWN")
+
+
+def _trusted(backend: Backend) -> bool:
+    """Ask the engine that reports the end. Another one may have admitted the work."""
+    misreports = getattr(backend, "misreports_crash", None)
+    return misreports is None or not misreports()
 
 
 def _close(
@@ -68,18 +87,15 @@ def _close(
         if not isinstance(terminal, dict):
             raise ValueError("invalid terminal receipt")
         attempts.stage(db, key, terminal, _artifact(attempt, terminal))
-    elif timed_out:
-        _daemon(backend, identity["daemon_id"])
-        backend.stop(key, cid)
 
     state = _inspect(backend, identity)
     if (
         state is not None
         and state.get("status") == "running"
         and terminal is None
-        and not timed_out
-        and attempts.fetch(db, key)["cancel_requested"]
+        and _ended(attempt, timed_out)
     ):
+        # Also after a failed stop, or one that a lost controller never sent.
         backend.stop(key, cid)
         state = _inspect(backend, identity)
 
@@ -92,9 +108,18 @@ def _close(
         ):
             raise ValueError("unverified exit")
         if terminal is None:
-            outcome = _outcome(attempts.fetch(db, key), timed_out, code)
-            terminal = {**identity, "exit_code": code, "outcome": outcome}
-            attempts.stage(db, key, terminal, _artifact(attempt, terminal))
+            possible = {
+                _outcome(attempt, timed_out, code, trust) for trust in (True, False)
+            }
+            # Ask only if the answer matters, because a failed question means HOLD.
+            trusted = len(possible) > 1 and _trusted(backend)
+
+            def receipt(latest: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
+                outcome = _outcome(latest, timed_out, code, trusted)
+                observed = {**identity, "exit_code": code, "outcome": outcome}
+                return observed, _artifact(latest, observed)
+
+            terminal = attempts.conclude(db, key, receipt)
         elif terminal["exit_code"] != code:
             raise ValueError("exit changed after staging")
 
@@ -112,6 +137,9 @@ def finish(
     db: Database, backend: Backend, attempt_id: str, *, timed_out: bool = False
 ) -> dict[str, Any]:
     """Observe and clean up a bound attempt while the caller owns its lock."""
+    if timed_out:
+        # Store this before the stop, which can fail or outlive this process.
+        attempts.hold(db, attempt_id, _TIMEOUT_HOLD)
     attempt = attempts.fetch(db, attempt_id)
     if attempt["phase"] == "RELEASED":
         return attempt
@@ -119,8 +147,7 @@ def finish(
         _close(db, backend, attempt, timed_out)
     except (OSError, RuntimeError, ValueError):
         # Backend exception text can include local data. Keep a stable cause only.
-        reason = _TIMEOUT_HOLD if timed_out else "terminal or cleanup unconfirmed"
-        attempts.hold(db, attempt_id, reason)
+        attempts.hold(db, attempt_id, "terminal or cleanup unconfirmed")
     return attempts.fetch(db, attempt_id)
 
 
@@ -161,11 +188,18 @@ def _run_reserved(
                 timed_out = _dispatch(db, backend, cfg, key, daemon_id, payload)
             except (OSError, RuntimeError, ValueError):
                 attempts.hold(db, key, _LAUNCH_HOLD)
-                return attempts.fetch(db, key)
-            return finish(db, backend, key, timed_out=timed_out)
+            else:
+                finish(db, backend, key, timed_out=timed_out)
     except (OSError, ValueError):
         attempts.hold(db, key, "dispatch lock unavailable")
-        return attempts.fetch(db, key)
+    attempt = attempts.fetch(db, key)
+    if not attempt["cancel_requested"]:
+        return attempt
+    # Whoever cancelled may have found the lock taken and left the rest to this
+    # owner. Only a look after the unlock cannot miss that.
+    from roplu.execution.recovery import reconcile
+
+    return reconcile(db, backend, key)
 
 
 def submit(

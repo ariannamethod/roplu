@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from fake_engine import FakeEngine
-from roplu.execution import runner
+from roplu.execution import recovery, runner
 from roplu.state.config import Config
 from roplu.state.db import Database
 from roplu.evidence.records import attempt_record, canonical, read_record, verify_record
@@ -69,6 +69,17 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(record["attempt"]["phase"], "HOLD")
         self.assertIs(record["artifact"]["verified"], True)
         self.assertIs(record["release"]["released"], False)
+        self.assertTrue(verify_record(record))
+
+    def test_later_cause_of_a_hold_is_not_recorded(self) -> None:
+        """Releases up to 0.3.2 reject a history that goes from HOLD to HOLD."""
+        self.engine.timeout = True
+        self.engine.on_start = lambda key: recovery.mark_lost(self.db, "worker")
+        with patch.object(self.engine, "stop", side_effect=RuntimeError):
+            record = self.submit()
+        holds = [e["detail"] for e in record["events"] if e["kind"] == "HOLD"]
+        self.assertEqual([hold["reason"] for hold in holds], ["worker lost"])
+        self.assertEqual(record["release"]["reason"], "worker lost")
         self.assertTrue(verify_record(record))
 
     def test_modified_digest_input(self) -> None:

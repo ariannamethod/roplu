@@ -24,9 +24,10 @@ from roplu.integrations.extensions import export_record
 from roplu.state import documents
 from roplu.workers import fleet, health, planning, peers, registry
 from roplu.api import metrics, views
-from roplu.state.config import Config, load_config
+from roplu.state.config import Config, LimitsError, load_config, require_runnable
 from roplu.state.db import Database
 from roplu.execution.docker import Docker
+from roplu.execution.preflight import EndpointError, PreflightError, PreflightTimeout
 from roplu.api.server import make_server
 
 _COLUMNS = {
@@ -162,8 +163,8 @@ def _parser() -> argparse.ArgumentParser:
 def _docker() -> Docker:
     try:
         return Docker()
-    except ValueError:
-        raise RuntimeError("local Docker endpoint unavailable") from None
+    except EndpointError as exc:
+        raise PreflightError(exc.code, "local Docker endpoint unavailable") from None
 
 
 def _execute(args: argparse.Namespace, db: Database, cfg: Config) -> dict[str, Any]:
@@ -266,6 +267,9 @@ def _table(name: str, rows: list[dict[str, Any]]) -> None:
         print(f"No {name}.")
         return
     columns = _COLUMNS[name]
+    if name == "attempts":
+        # The record keeps the cause of a hold. It is current only on HOLD.
+        rows = [r if r["phase"] == "HOLD" else {**r, "reason": None} for r in rows]
     print("  ".join(key.upper() for key in columns))
     for row in rows:
         print(
@@ -348,6 +352,7 @@ def _run(args: argparse.Namespace) -> int:
         return 0
     cfg = load_config(args.config, home=args.home)
     if args.command == "validate":
+        require_runnable(cfg.limits())
         _show(args, {"valid": True})
         return 0
     if args.command == "doctor":
@@ -401,7 +406,7 @@ def main(argv: list[str] | None = None) -> int:
     code = 3
     try:
         return _run(args)
-    except (fleet.FleetConflict, peers.PeerError) as exc:
+    except (fleet.FleetConflict, peers.PeerError, LimitsError) as exc:
         code, message = 2, str(exc)
     except KeyError:
         code, message = 2, "Requested identifier or artifact not found."
@@ -426,10 +431,16 @@ def main(argv: list[str] | None = None) -> int:
             message = (
                 "Cannot withdraw. Check for prior execution or incomplete evidence."
             )
+    except (PreflightError, PreflightTimeout) as exc:
+        message = doctor.explain(exc.code)
+        if args.command == "withdraw":
+            message = f"Withdrawal unconfirmed. {message}"
     except (OSError, RuntimeError, sqlite3.Error):
         message = "Operation failed. Check the local state directory and service availability."
-        if args.command in _EXECUTION or args.command in ("doctor", "fleet"):
-            message = "Check local Docker access, the cached worker image and pending attempts."
+        if args.command == "doctor":
+            message = "Check the local Docker engine and the cached worker image."
+        elif args.command in _EXECUTION or args.command == "fleet":
+            message = "Check the local Docker engine, the cached worker image and pending attempts. Run doctor for details."
         elif args.command == "withdraw":
             message = "Withdrawal unconfirmed. Inspect the attempt and pending plan before retrying."
         elif args.command == "artifact":

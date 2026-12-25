@@ -115,6 +115,7 @@ def withdraw(db: Database, key: str, connect: Callable[[], Backend]) -> dict:
 def _recover(
     db: Database, backend: Backend, key: str, *, cancelling: bool
 ) -> dict[str, Any]:
+    before = attempts.fetch(db, key)
     try:
         with exclusive(db.home, key):
             attempt = attempts.fetch(db, key)
@@ -131,13 +132,18 @@ def _recover(
                 attempts.hold(db, key, runner._LAUNCH_HOLD)
             if attempt["container_id"] is None:
                 _discover(db, backend, attempt)
-            return runner.finish(db, backend, key)
+            runner.finish(db, backend, key)
     except BlockingIOError:
         if cancelling:
             _stop_attached(db, backend, key)
     except (OSError, RuntimeError, ValueError):
         attempts.hold(db, key, "recovery unconfirmed")
-    return attempts.fetch(db, key)
+    latest = attempts.fetch(db, key)
+    if latest["cancel_requested"] == before["cancel_requested"]:
+        return latest
+    # Whoever cancelled meanwhile may have found the lock taken and left the rest
+    # to this owner. Only a look after the unlock cannot miss that.
+    return _recover(db, backend, key, cancelling=False)
 
 
 def _stop_attached(db: Database, backend: Backend, key: str) -> None:

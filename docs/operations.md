@@ -105,12 +105,63 @@ pending
       └─ Still pending → Inspect the reason. Preserve state and investigate.
 ```
 
-Reconciliation checks existing work, can honor a cancellation and remove
-an exited container, and never reruns tests. Release requires terminal
+Reconciliation checks existing work and never reruns tests. It stops a
+container that still runs after a cancellation request or the controller's own
+timeout, and removes an exited one. Release requires terminal
 evidence, a verified artifact and confirmed absence of the bound container.
 Read the result with `roplu_here artifact "$id"`. A released `UNKNOWN` leaves
 the test result unresolved. For execution commands, exit 1 can mean released
 `FAILED`, `CANCELLED` or `TIMEOUT`. Exit 3 warrants inspection.
+
+### What an exit code proves
+
+Three facts decide the outcome before any exit code, in this order:
+
+1. A cancellation request: `CANCELLED`.
+2. The controller's own timeout: `TIMEOUT`. The attempt is on `HOLD` from then
+   until the container has stopped.
+3. A hold that began before the result was stored, for example after a lost
+   dispatch, a lost worker or an unreachable engine: `UNKNOWN`.
+
+Otherwise the container's `exit_code` decides. A stored outcome is final. A
+later hold, cancellation request or failed cleanup does not change it. A hold
+keeps its first cause. If a controller reaches its timeout during another hold
+and is then lost or cannot stop the container, recovery records `UNKNOWN` and
+does not repeat the stop. The worker's own deadline ends the container, or
+`cancel` does.
+
+| Exit code | Where it comes from | Outcome |
+| --- | --- | --- |
+| `0` | The test run passed. | `SUCCEEDED` |
+| `1` | The test run failed after every test file had started. Usually a test failed. Node and Docker's init can also exit with 1 before the worker runs. | `FAILED` |
+| `124` | The worker's deadline passed after a test file had started. | `TIMEOUT` |
+| `2` | There is no test result. The worker rejected its input, lost its test runner, could not start every test file, or reached its deadline before the first one. | `UNKNOWN` |
+| Any other code | The engine, a signal or a worker that could not start. | `UNKNOWN` |
+
+A test file counts as started once Node runs its process, even if the file then
+fails to load.
+
+`UNKNOWN` keeps the code in the record and still releases the slot after
+cleanup. It does not say that a test failed. Releases up to 0.3.2 recorded
+any other nonzero code as `FAILED`, and could also accept the code of an end
+that nobody observed. Existing records are not rewritten.
+
+Docker writes an exit code itself when it crashes and loses track of a
+container. Current releases write 255. Docker Engine 24.0.0 to 24.0.2 writes
+0, which looks like a passing test, so preflight refuses those releases for
+new work ([moby/moby#45801](https://github.com/moby/moby/pull/45801)).
+Roplu asks for the release again before it accepts 0, 1 or 124, and records
+`UNKNOWN` if an affected or unrecognized one took over during the run. It cannot
+notice one that came and went between two checks, so do not install one while
+attempts are pending. Attempts that already started there can still be
+reconciled, and a fleet plan can still drain the host. If the engine crashed
+during a run there, do not rely on a `SUCCEEDED` that Roplu 0.3.2 or earlier
+recorded.
+
+`pids` must be at least 20 to start a test. With fewer processes and threads
+the worker cannot run even one trivial test file: it hangs or fails without
+running it. Commands for existing attempts still accept an older
+configuration with a lower value.
 
 ### Continue a bounded recovery pass in Python
 

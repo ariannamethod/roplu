@@ -61,6 +61,13 @@ in Python does not add a CLI provider.
 The limits dictionary carries `cpus`, `memory_mb`, `pids`, and `timeout_s`.
 Inspection returns `daemon_id`, `attempt_id`, `container_id`, `status`
 (`created`, `running`, or `exited`) and integer `exit_code` in 0–255.
+Return the container's exit code as observed, even if a signal or the engine
+produced it. The bundled worker exits with 0 when the test run passed, 1 when
+it failed, 124 at its own deadline and 2 without a test result. Unless a
+cancellation, a controller timeout or a hold decides first, the runner maps
+0, 1 and 124 to an outcome and records any other code as `UNKNOWN`. If your
+engine can report a code that the container never returned, also provide
+`misreports_crash() -> bool`. The runner asks it before it accepts 0, 1 or 124.
 Only an exited observation supplies terminal evidence. Raise `RuntimeError`,
 `OSError`, or `ValueError` for failed or ambiguous observations. Recovery
 can inspect and clean up without starting the workload again. The runner

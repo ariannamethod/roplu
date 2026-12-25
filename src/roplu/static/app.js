@@ -436,7 +436,7 @@ function followUp(a, action) {
     element("summary", withdraw ? "Review withdrawal" : "Review reconciliation"),
     element("p", withdraw
       ? "Only withdraw an abandoned reservation after confirming it never dispatched. This releases the slot."
-      : "After inspecting the attempt, use the original host. This can stop a cancelled run, remove its container and release the slot."),
+      : "After inspecting the attempt, use the original host. This can stop a cancelled or timed-out run, remove its container and release the slot."),
     command("roplu " + (withdraw ? "withdraw " : "reconcile ") + a.id));
 }
 
@@ -464,7 +464,7 @@ function recoveryView(data) {
       element("div", element("h2", attemptButton(a.id, a.task_id)),
         element("small", a.worker_id + " · " + a.resource_id + " · ", timestamp(a.updated_at, data.generated_at)),
         styled("div", "phase", badge(a.phase), a.outcome ? badge(a.outcome) : ""),
-        ...(a.reason ? [element("p", a.reason)] : [])),
+        ...(a.phase === "HOLD" ? [element("p", a.reason)] : [])),
       element("div", element("p", nextCheck(a, action)), command("roplu attempt " + a.id)));
     const step = followUp(a, action);
     if (step) card.lastChild.append(step);

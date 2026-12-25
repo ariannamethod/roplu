@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import sqlite3
+from collections.abc import Callable
 
 from roplu.state.db import Database, utcnow
 from roplu.execution.reservations import reserve as reserve
@@ -176,18 +177,29 @@ def _store_artifact(
 
 def stage(db: Database, attempt_id: str, terminal: dict, body: bytes) -> None:
     """Commit the observation and artifact together before any removal."""
-    digest = _digest(body)
-    if not isinstance(terminal, dict):
-        raise ValueError("missing terminal observation")
-    terminal = dict(terminal)
+    conclude(db, attempt_id, lambda attempt: (terminal, body))
+
+
+def conclude(
+    db: Database, attempt_id: str, build: Callable[[dict], tuple[dict, bytes]]
+) -> dict:
+    """Stage what build makes of the attempt as it is at the moment of storing.
+
+    A cancellation that arrives while the end is being observed still counts.
+    """
     with db.write() as conn:
         attempt = _read(conn, attempt_id)
+        terminal, body = build(attempt)
+        digest = _digest(body)
+        if not isinstance(terminal, dict):
+            raise ValueError("missing terminal observation")
+        terminal = dict(terminal)
         _terminal(attempt, terminal)
         if attempt["terminal"] is not None:
             _verify(conn, attempt)
             if terminal != attempt["terminal"] or digest != attempt["artifact_digest"]:
                 raise ValueError("conflicting evidence")
-            return
+            return terminal
         _require(attempt, "RUNNING", "HOLD")
         if any(
             attempt[key] is not None
@@ -205,6 +217,7 @@ def stage(db: Database, attempt_id: str, terminal: dict, body: bytes) -> None:
             outcome=terminal["outcome"],
             artifact_digest=digest,
         )
+        return terminal
 
 
 def release(db: Database, attempt_id: str, cleanup: dict) -> None:
