@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0 · Confirmed test results
+
+- Record a test result only if a line that the worker writes to the container's log confirms the exit code. Unless a run was cancelled or reached the controller's own timeout, any end without that line is now `UNKNOWN` instead of `FAILED` or `SUCCEEDED`, for example rejected input or a crash of the engine. Commands that return the outcome then exit with 3. If the engine cannot show a log that could decide the result, the attempt stays on `HOLD` until a later `reconcile` can read it or you `cancel` it. [#30](https://github.com/sipyourdrink-ltd/roplu/pull/30), [#31](https://github.com/sipyourdrink-ltd/roplu/pull/31)
+- Settle a test that finished after its sender was lost. If the worker's line confirms the result, reconciliation records it instead of `UNKNOWN`. [#31](https://github.com/sipyourdrink-ltd/roplu/pull/31)
+- Record the worker's own deadline as `TIMEOUT` instead of `FAILED` if a test file had started, and as `UNKNOWN` if none had. A test runner that a signal killed after a test file had started is still `FAILED`. [#30](https://github.com/sipyourdrink-ltd/roplu/pull/30), [#31](https://github.com/sipyourdrink-ltd/roplu/pull/31)
+- Refuse new work on Docker Engine 24.0.0 to 24.0.2, which can report a crashed test as passed, on releases that Roplu does not recognize, such as `24.0.3-1`, and with `pids` below 20. [#30](https://github.com/sipyourdrink-ltd/roplu/pull/30)
+- Show a reason in the `attempts` table and the console's recovery view only while an attempt is on `HOLD`. [#30](https://github.com/sipyourdrink-ltd/roplu/pull/30)
+- Remove the network when Amazon EC2, Google Compute Engine or Oracle refuses to create the VM. Repeat `cleanup` to close a run that an earlier release left on hold for this reason. [#28](https://github.com/sipyourdrink-ltd/roplu/pull/28)
+- Add an experimental bridge to a disposable macOS guest. It runs from the source tree and needs a dispatcher that you supply. Live guests are not verified yet. [Guide](docs/experimental-guests.md) · [#19](https://github.com/sipyourdrink-ltd/roplu/pull/19)
+
+### Before you upgrade
+
+- Let running tests finish and reconcile held attempts first. An attempt that an earlier release started and left open has no line and ends as `UNKNOWN`, unless an outcome, a cancellation or a timeout was already stored.
+- A custom backend must pass the attempt ID to its worker as `ROPLU_ATTEMPT` and implement `read_log`. Until it does, its test results are `UNKNOWN`.
+- Upgrade paired hosts as well. If the Docker Engine there is one of the refused releases, upgrade it first. Otherwise the peer installer keeps the old Roplu release, which goes on accepting jobs under the old rule.
+
 ## 0.3.2 · Bounded recovery and portable records
 
 - Continue a bounded recovery pass with the explicit `after_id` cursor. Persistent holds no longer prevent an operator from reaching later attempts. Each attempt is rechecked without redispatching work. [#17](https://github.com/sipyourdrink-ltd/roplu/pull/17)
