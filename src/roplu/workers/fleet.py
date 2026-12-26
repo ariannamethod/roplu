@@ -16,7 +16,11 @@ _FIELDS = {"schema", "node_id", "backend", "profile", "max_slots", "workers"}
 
 
 class WorkerBackend(Protocol):
-    """Read-only probe for the worker host, separate from the attempt lifecycle."""
+    """Read-only probe for the worker host, separate from the attempt lifecycle.
+
+    A backend whose preflight also refuses new work can offer observe() for this
+    plan. An engine that is refused can then still be drained.
+    """
 
     @property
     def daemon_id(self) -> str: ...
@@ -113,7 +117,7 @@ def reconcile(
 ) -> dict[str, Any]:
     """Compare and commit under a single writer lock. Never issue a workload."""
     spec = load(path)
-    platform = backend.preflight()
+    platform = getattr(backend, "observe", backend.preflight)()
     file = db.path.stat()
     target = records._digest(
         {

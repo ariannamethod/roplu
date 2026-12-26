@@ -54,8 +54,20 @@ _ISSUES = {
     "docker_engine_identity_unverified": (
         "docker_engine",
         "UNKNOWN",
-        "The local Docker engine identity could not be confirmed.",
+        "The local Docker engine identity or release could not be confirmed.",
         "Check docker info locally and restore access to the same engine before retrying.",
+    ),
+    "docker_engine_version_unverified": (
+        "docker_engine",
+        "UNKNOWN",
+        "Docker Engine reports a release that Roplu does not recognize.",
+        "Use Docker Engine 24.0.4 or later, then rerun doctor.",
+    ),
+    "docker_engine_version_unsupported": (
+        "docker_engine",
+        "FAIL",
+        "This Docker Engine release can report a crashed test as passed.",
+        "Settle pending attempts, upgrade Docker Engine to 24.0.3 or later, then rerun doctor.",
     ),
     "docker_engine_changed": (
         "docker_engine",
@@ -76,6 +88,14 @@ _ISSUES = {
         "Use the supported pinned Linux worker image described in docs/install.md.",
     ),
 }
+
+
+def explain(code: str) -> str:
+    """Say in fixed words what a failed preflight found and what to do next."""
+    problem = _ISSUES.get(code)
+    if problem is None:
+        return "Preflight did not complete. Run doctor for details."
+    return f"{problem[2]} {problem[3]}"
 
 
 def _checks(code: str | None) -> list[dict[str, Any]]:

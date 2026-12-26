@@ -35,7 +35,7 @@ roplu --home "$state" --json fleet plan fleet.json > "$state/review.json"
 jq . "$state/review.json"
 ```
 
-`status` initializes empty state. Expect two registration actions, zero prior slots and `applied=false` on the fresh example. Plan reads an initialized store, checks Docker and the pinned image, and writes no registrations. Review the desired node, slot IDs, current holds, drain settings, target fingerprint, actions and digest. Stop if any value is unexpected.
+`status` initializes empty state. Expect two registration actions, zero prior slots and `applied=false` on the fresh example. Plan reads an initialized store, checks the Docker engine's identity and the pinned image, and writes no registrations. It does not check the Docker Engine release, so you can still drain a host whose release `run` refuses. Review the desired node, slot IDs, current holds, drain settings, target fingerprint, actions and digest. Stop if any value is unexpected.
 
 ## 3. Apply exactly the review
 
@@ -46,7 +46,7 @@ roplu --home "$state" advice
 roplu --home "$state" --json fleet plan fleet.json | jq .changes
 ```
 
-Expect `applied=true` and then `[]`. Apply repeats preflight and compares the review under one SQLite writer lock before committing the whole set. Changing the manifest, home, daemon, inventory, effective health or admission policy can invalidate the digest. If the plan changed, inspect a new one. Never retry automatically with a fresh digest.
+Expect `applied=true` and then `[]`. Apply repeats these checks and compares the review under one SQLite writer lock before committing the whole set. Changing the manifest, home, daemon, inventory, effective health or admission policy can invalidate the digest. If the plan changed, inspect a new one. Never retry automatically with a fresh digest.
 
 The digest detects drift. Anyone with local write access could compute another digest. Keep state and reviews private. New workers get an initial heartbeat. Subsequent plans preserve heartbeat and health. Omitted workers and slots stay registered. No operation transfers a slot, clears a drain or releases an attempt. A requested drain blocks future admissions without interrupting current work. For explicit recovery use [operator instructions](operator-access.md).
 

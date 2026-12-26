@@ -12,6 +12,10 @@ from unittest.mock import patch
 
 from fake_engine import FakeEngine
 from roplu import cli
+from roplu.execution import runner
+from roplu.execution.reservations import reserve
+from roplu.execution.workload import demo
+from roplu.state.config import IMAGE, Config
 from roplu.state.db import Database
 from roplu.state.maintenance import set_drain
 
@@ -113,6 +117,30 @@ class OperatorDefaults(unittest.TestCase):
         artifact = self.command("artifact", row["id"])
         self.assertEqual(artifact["input_revision"], row["input_revision"])
         self.assertNotIn("sample-marker", json.dumps([row, artifact]))
+
+    def test_older_pid_limit_stops_new_work_but_not_recovery(self) -> None:
+        config = self.root / "older.toml"
+        config.write_text("[roplu]\npids = 19\n", encoding="utf-8")
+        older = ("--config", str(config))
+        for slot in ("slot-1", "slot-2"):
+            self.command("register", "local", "worker-1", slot)
+        db, cfg = Database(self.home), Config(self.home)
+        with patch.object(self.engine, "remove"):
+            held = runner.submit(db, self.engine, cfg, "job", "slot-1", demo())["id"]
+        unsent = reserve(db, "other", "slot-2", "a" * 40, IMAGE, cfg.limits(), held[:8])
+        for command in ("validate", "demo"):
+            error = self.command(*older, command, code=2)["error"]
+            self.assertIn("pids must be from 20 to 1024", error)
+        self.assertEqual(self.command(*older, "status")["counts"]["attempts"], 2)
+        self.assertEqual(len(self.command(*older, "pending")), 2)
+        self.assertEqual(
+            self.command(*older, "attempt", held)["attempt"]["phase"], "HOLD"
+        )
+        for command, key in (("reconcile", held), ("withdraw", unsent)):
+            self.command(*older, command, key)
+            self.assertEqual(
+                self.command("attempt", key)["attempt"]["phase"], "RELEASED"
+            )
 
     def test_read_only_history_needs_no_engine(self) -> None:
         key = self.command("demo")["id"]

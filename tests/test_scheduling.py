@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import unittest
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -102,6 +103,65 @@ class SchedulingTests(unittest.TestCase):
         record = self.invoke(recover_only=True)
         self.assertEqual(record["attempt"]["outcome"], "SUCCEEDED")
         self.assertEqual(self.invoke(), record)
+        self.assertEqual(self.backend.calls.count("start"), 1)
+
+    def test_disconnect_after_scheduling_commit_never_resubmits(self):
+        task = occurrence_id(self.job.name, SCHEDULED)
+        marker = "schedule.v1." + task
+        original_write = Database.write
+
+        def read_intent():
+            with Database(self.cfg.home, initialize=False).read() as conn:
+                intent = conn.execute(
+                    "SELECT value FROM settings WHERE key=?", (marker,)
+                ).fetchone()
+                self.assertIsNotNone(intent)
+                count = conn.execute(
+                    "SELECT COUNT(*) FROM attempts WHERE task_id=?", (task,)
+                ).fetchone()[0]
+                self.assertEqual(count, 0)
+                return intent["value"]
+
+        @contextmanager
+        def disconnect_after_commit(db):
+            with original_write(db) as conn:
+                yield conn
+            # A separate connection must see the durable intent before the fault.
+            read_intent()
+            raise TimeoutError("lost scheduling commit acknowledgement")
+
+        with patch.object(runner, "submit") as submit:
+            with patch.object(Database, "write", disconnect_after_commit):
+                with self.assertRaisesRegex(TimeoutError, "lost scheduling commit"):
+                    self.invoke()
+            saved = read_intent()
+            for recover_only in (False, True, False):
+                with self.subTest(recover_only=recover_only):
+                    with self.assertRaises(UnresolvedOccurrence):
+                        self.invoke(recover_only=recover_only)
+                    self.assertEqual(read_intent(), saved)
+            submit.assert_not_called()
+        self.assertEqual(self.backend.calls, [])
+
+    def test_stored_output_survives_source_cleanup_and_reopen(self):
+        record = self.invoke()
+        key = record["attempt"]["id"]
+        original = artifacts.read_bytes(self.db, key)
+        self.assertTrue(original)
+        shutil.rmtree(self.job.directory)
+        reopened = Database(self.cfg.home, initialize=False)
+        self.assertEqual(artifacts.read_bytes(reopened, key), original)
+        self.assertEqual(self.invoke(recover_only=True), record)
+        self.assertEqual(self.backend.calls.count("start"), 1)
+
+        # An existing row of the expected length is insufficient evidence.
+        changed = bytes([original[0] ^ 1]) + original[1:]
+        with reopened.write() as conn:
+            conn.execute(
+                "UPDATE artifacts SET body=? WHERE attempt_id=?", (changed, key)
+            )
+        with self.assertRaises(ValueError):
+            artifacts.read_bytes(reopened, key)
         self.assertEqual(self.backend.calls.count("start"), 1)
 
     def test_missing_attempt_never_resubmits(self):

@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from uuid import uuid4
 
-from roplu.state.config import IMAGE, Config
+from roplu.state.config import IMAGE, Config, require_runnable
 from roplu.state.db import Database, is_drained, utcnow
 from roplu.workers.registry import _validate_id, register_in
 
@@ -79,6 +79,7 @@ def _request(
     ):
         raise ValueError("expected integer timeout, memory and process limits")
     config = Config(db.home, timeout, memory, limits["cpus"], pids, ttl_s)
+    require_runnable(config.limits())
     if operation_id is not None and not re.fullmatch(r"[0-9a-f]{32}", operation_id):
         raise ValueError("invalid operation identifier")
     attempt_id = operation_id if operation_id is not None else uuid4().hex

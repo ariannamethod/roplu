@@ -13,6 +13,7 @@ from roplu.state.config import Config, IMAGE
 from roplu.state.db import Database
 from roplu.execution.docker import AMD64_CONFIG, Docker
 from roplu.execution.local_engine import LocalEngine
+from roplu.execution.preflight import PreflightError
 from roplu.workers.registry import register
 
 
@@ -32,7 +33,7 @@ class OfflineImage(unittest.TestCase):
 
     def test_cache_uses_only_exact_platform_config(self):
         self.cmd.side_effect = [
-            "daemon",
+            '["daemon","29.10.1"]',
             RuntimeError(),
             "linux/amd64 " + AMD64_CONFIG,
             "daemon",
@@ -68,9 +69,14 @@ class OfflineImage(unittest.TestCase):
             RuntimeError(),
         ]:
             with self.subTest(result=result):
-                self.cmd.side_effect = ["daemon", RuntimeError(), result]
-                with self.assertRaises(RuntimeError):
+                self.cmd.side_effect = [
+                    '["daemon","29.10.1"]',
+                    RuntimeError(),
+                    result,
+                ]
+                with self.assertRaises(PreflightError) as caught:
                     self.engine.preflight()
+                self.assertEqual(caught.exception.code, "worker_image_unverified")
 
     def test_started_timestamp_refuses_removal(self):
         with patch.object(

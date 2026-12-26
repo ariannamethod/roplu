@@ -21,6 +21,8 @@ class Project:
         self.address_reads = 0
         self.reserved = False
         self.fault = None
+        self.refused = None
+        self.hidden = {}
 
     def command(self, argv, *, timeout):
         assert argv[:2] == ["gcloud", "compute"]
@@ -38,14 +40,24 @@ class Project:
         kind, op, target, *flags = args
         key = (kind, target.removeprefix("--filter=name="))
         if op == "list":
+            if self.hidden.get(kind):
+                self.hidden[kind] -= 1
+                return "[]"
             return json.dumps([self.objects[key]] if key in self.objects else [])
         if op == "delete":
+            users = dict(
+                subnets=("instances",), networks=("subnets", "firewall-rules")
+            ).get(kind, ())
+            if any(user in users for user, _ in self.objects):
+                raise ValueError("resource in use")
             self.deleted.append(key)
             del self.objects[key]
             if kind == "instances":
                 del self.objects["disks", NAME]
             return ""
         assert op == "create" and key not in self.objects
+        if key == self.refused:
+            raise ValueError("create refused")
         self.created[key] = flags
         item = dict(name=target, id=str(len(self.created)), description=NAME)
         self.objects[key] = item
@@ -255,3 +267,31 @@ def test_address_is_already_reserved_at_creation(trial):
         gce.remove(ctx)
     assert not p.objects and p.address_reads == 2
     assert "remaining" not in ctx.state
+
+
+@pytest.mark.parametrize("step", ["sub", "in", "out", "https", "vm"])
+def test_refused_create_leaves_no_network(trial, step):
+    ctx, p = trial
+    kind, name, _ = gce._objects(ctx)[step]
+    p.refused = (kind.split()[-1], name)
+    with pytest.raises(ValueError, match="create refused"):
+        gce.provision(ctx)
+    assert ("networks", NAME) in p.objects
+    restored = Context.read(ctx.directory)
+    gce.remove(restored)
+    assert not p.objects and not any(restored.state["remaining"].values())
+
+
+def test_vm_listed_late_keeps_its_rules_until_it_is_removed(trial):
+    ctx, p = trial
+    p.fault = "lost-vm"
+    with pytest.raises(ValueError, match="lost create reply"):
+        gce.provision(ctx)
+    p.hidden = dict(instances=6, disks=1)
+    with pytest.raises(ValueError, match="incomplete"):
+        gce.remove(ctx)
+    assert not p.deleted and "remaining" not in ctx.state
+    restored = Context.read(ctx.directory)
+    gce.remove(restored)
+    assert p.deleted[0] == ("instances", NAME)
+    assert not p.objects and not any(restored.state["remaining"].values())

@@ -5,11 +5,23 @@ from hashlib import sha256
 from typing import Any
 
 
+def worker_line(attempt_id: str, payload: bytes, code: int) -> bytes:
+    """Spell out the line of worker.cjs, independently of its writer and reader."""
+    digest = sha256(payload).hexdigest()
+    return (
+        f'{{"roplu":1,"attempt":"{attempt_id}",'
+        f'"input":"sha256:{digest}","exit":{code}}}\n'
+    ).encode()
+
+
 class FakeEngine:
     def __init__(self, *, exit_code: int = 0, timeout: bool = False) -> None:
         self.daemon_id = "test-daemon"
         self.exit_code = exit_code
         self.timeout = timeout
+        # None leaves the worker's own line. Bytes replace the whole log.
+        self.log: bytes | None = None
+        self.logs: dict[str, bytes] = {}
         self.containers: dict[str, dict[str, Any]] = {}
         self.calls: list[str] = []
         self.on_start: Callable[[str], None] | None = None
@@ -50,6 +62,12 @@ class FakeEngine:
         if self.timeout:
             raise TimeoutError
         row.update(status="exited", exit_code=self.exit_code)
+        line = worker_line(row["attempt_id"], payload, self.exit_code)
+        self.logs[container_id] = line if self.log is None else self.log
+
+    def read_log(self, container_id: str) -> bytes:
+        self.calls.append("read_log")
+        return self.logs.get(container_id, b"")
 
     def inspect(
         self, attempt_id: str, container_id: str | None
@@ -73,3 +91,4 @@ class FakeEngine:
         if row["status"] != "exited":
             raise RuntimeError("missing terminal status")
         del self.containers[container_id]
+        self.logs.pop(container_id, None)

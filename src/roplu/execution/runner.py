@@ -12,6 +12,9 @@ from roplu.execution.workload import revision
 
 _TIMEOUT_HOLD = "timeout pending terminal verification"
 _LAUNCH_HOLD = "dispatch unconfirmed"
+# What an exit code means once the worker's own line confirms it. The worker
+# exits 2 when its test run was killed and 124 at its own deadline.
+_WORKER_OUTCOMES = {0: "SUCCEEDED", 1: "FAILED", 2: "FAILED", 124: "TIMEOUT"}
 
 
 def _daemon(backend: Backend, expected: str) -> None:
@@ -41,14 +44,51 @@ def _artifact(attempt: dict[str, Any], terminal: dict[str, Any]) -> bytes:
     return json.dumps(result, sort_keys=True, separators=(",", ":")).encode()
 
 
-def _outcome(attempt: dict[str, Any], timed_out: bool, code: int) -> str:
+def _ended(attempt: dict[str, Any], timed_out: bool) -> str | None:
+    """Return the outcome if the operator or this controller ended the run."""
     if attempt["cancel_requested"]:
         return "CANCELLED"
     if timed_out or attempt["reason"] == _TIMEOUT_HOLD:
         return "TIMEOUT"
-    if attempt["reason"] in (_LAUNCH_HOLD, "worker lost", "heartbeat expired"):
-        return "UNKNOWN"
-    return "FAILED" if code else "SUCCEEDED"
+    return None
+
+
+def _outcome(
+    attempt: dict[str, Any], timed_out: bool, code: int, confirmed: bool
+) -> str:
+    ended = _ended(attempt, timed_out)
+    if ended is not None:
+        return ended
+    return _WORKER_OUTCOMES.get(code, "UNKNOWN") if confirmed else "UNKNOWN"
+
+
+def _confirmed(backend: Backend, attempt: dict[str, Any], code: int) -> bool:
+    """Find the line that the worker writes after its test run and before it exits.
+
+    An exit code can also come from a signal or from the engine. The line binds it
+    to this attempt and its complete input, even if the attached client was lost.
+    """
+    read_log = getattr(backend, "read_log", None)
+    if not callable(read_log):
+        return False
+    log = read_log(attempt["container_id"])
+    _daemon(backend, attempt["daemon_id"])
+    if not isinstance(log, bytes):
+        raise ValueError("unverified log")
+    line = json.dumps(
+        {
+            "roplu": 1,
+            "attempt": attempt["id"],
+            "input": attempt["input_revision"],
+            "exit": code,
+        },
+        separators=(",", ":"),
+    ).encode()
+    # A worker reports one result. Two different ones would confirm neither.
+    result = line[: line.rindex(b":")]
+    # Whatever follows the last newline is a line that was cut short.
+    complete = log.split(b"\n")[:-1]
+    return {entry for entry in complete if entry.startswith(result)} == {line}
 
 
 def _close(
@@ -68,18 +108,15 @@ def _close(
         if not isinstance(terminal, dict):
             raise ValueError("invalid terminal receipt")
         attempts.stage(db, key, terminal, _artifact(attempt, terminal))
-    elif timed_out:
-        _daemon(backend, identity["daemon_id"])
-        backend.stop(key, cid)
 
     state = _inspect(backend, identity)
     if (
         state is not None
         and state.get("status") == "running"
         and terminal is None
-        and not timed_out
-        and attempts.fetch(db, key)["cancel_requested"]
+        and _ended(attempt, timed_out)
     ):
+        # Also after a failed stop, or one that a lost controller never sent.
         backend.stop(key, cid)
         state = _inspect(backend, identity)
 
@@ -92,9 +129,18 @@ def _close(
         ):
             raise ValueError("unverified exit")
         if terminal is None:
-            outcome = _outcome(attempts.fetch(db, key), timed_out, code)
-            terminal = {**identity, "exit_code": code, "outcome": outcome}
-            attempts.stage(db, key, terminal, _artifact(attempt, terminal))
+            possible = {
+                _outcome(attempt, timed_out, code, line) for line in (True, False)
+            }
+            # Read only if the line matters, because a failed read means HOLD.
+            confirmed = len(possible) > 1 and _confirmed(backend, attempt, code)
+
+            def receipt(latest: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
+                outcome = _outcome(latest, timed_out, code, confirmed)
+                observed = {**identity, "exit_code": code, "outcome": outcome}
+                return observed, _artifact(latest, observed)
+
+            terminal = attempts.conclude(db, key, receipt)
         elif terminal["exit_code"] != code:
             raise ValueError("exit changed after staging")
 
@@ -112,6 +158,9 @@ def finish(
     db: Database, backend: Backend, attempt_id: str, *, timed_out: bool = False
 ) -> dict[str, Any]:
     """Observe and clean up a bound attempt while the caller owns its lock."""
+    if timed_out:
+        # Store this before the stop, which can fail or outlive this process.
+        attempts.hold(db, attempt_id, _TIMEOUT_HOLD)
     attempt = attempts.fetch(db, attempt_id)
     if attempt["phase"] == "RELEASED":
         return attempt
@@ -119,8 +168,7 @@ def finish(
         _close(db, backend, attempt, timed_out)
     except (OSError, RuntimeError, ValueError):
         # Backend exception text can include local data. Keep a stable cause only.
-        reason = _TIMEOUT_HOLD if timed_out else "terminal or cleanup unconfirmed"
-        attempts.hold(db, attempt_id, reason)
+        attempts.hold(db, attempt_id, "terminal or cleanup unconfirmed")
     return attempts.fetch(db, attempt_id)
 
 
@@ -161,11 +209,18 @@ def _run_reserved(
                 timed_out = _dispatch(db, backend, cfg, key, daemon_id, payload)
             except (OSError, RuntimeError, ValueError):
                 attempts.hold(db, key, _LAUNCH_HOLD)
-                return attempts.fetch(db, key)
-            return finish(db, backend, key, timed_out=timed_out)
+            else:
+                finish(db, backend, key, timed_out=timed_out)
     except (OSError, ValueError):
         attempts.hold(db, key, "dispatch lock unavailable")
-        return attempts.fetch(db, key)
+    attempt = attempts.fetch(db, key)
+    if not attempt["cancel_requested"]:
+        return attempt
+    # Whoever cancelled may have found the lock taken and left the rest to this
+    # owner. Only a look after the unlock cannot miss that.
+    from roplu.execution.recovery import reconcile
+
+    return reconcile(db, backend, key)
 
 
 def submit(

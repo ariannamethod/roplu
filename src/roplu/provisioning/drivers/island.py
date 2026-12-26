@@ -427,22 +427,25 @@ def _aws_down(ctx: Context) -> None:
             pending = ctx.state.get("pending")
             if pending:
                 found = aws_find(ctx, pending)
-                if not found:
+                if not found and (tick < 6 or pending not in ("subnet", "instance")):
                     time.sleep(4)
                     continue
-                need(len(found) == 1)
-                pending_id = found[0][
-                    "InternetGatewayId"
-                    if pending == "gateway"
-                    else pending.title() + "Id"
-                ]
-                key = {
-                    "vpc": "network",
-                    "subnet": "subnet",
-                    "instance": "vm",
-                    "gateway": "gateway",
-                }[pending]
-                ctx.save(pending=None, **{key: pending_id})
+                # A refused create is never listed. EC2 keeps a VPC that holds a
+                # subnet or an instance, so removing it proves that none was left.
+                if found:
+                    need(len(found) == 1)
+                    pending_id = found[0][
+                        "InternetGatewayId"
+                        if pending == "gateway"
+                        else pending.title() + "Id"
+                    ]
+                    key = {
+                        "vpc": "network",
+                        "subnet": "subnet",
+                        "instance": "vm",
+                        "gateway": "gateway",
+                    }[pending]
+                    ctx.save(pending=None, **{key: pending_id})
             rows = aws_find(ctx, "instance")
             need(len(rows) <= 1)
             for vm in rows:
@@ -488,7 +491,7 @@ def _aws_down(ctx: Context) -> None:
                 r["State"]["Name"] != "terminated" for r in aws_find(ctx, "instance")
             )
             if not any(counts.values()):
-                ctx.save(remaining=counts)
+                ctx.save(pending=None, remaining=counts)
                 return
         except ValueError:
             pass

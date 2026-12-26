@@ -8,6 +8,7 @@ from unittest.mock import patch
 from roplu.state.config import IMAGE
 from roplu.execution.docker import Docker
 from roplu.execution.local_engine import LocalEngine
+from roplu.execution.preflight import PreflightError
 
 ATTEMPT = "a" * 32
 CID = "c" * 64
@@ -63,6 +64,12 @@ class DockerTests(unittest.TestCase):
             "--interactive",
             "--name=" + NAME,
             "--label=roplu.attempt=" + ATTEMPT,
+            "--env=ROPLU_ATTEMPT=" + ATTEMPT,
+            "--log-driver=json-file",
+            "--log-opt=max-size=16k",
+            "--log-opt=max-file=1",
+            # A host default of compress=true cannot start a one-file log.
+            "--log-opt=compress=false",
         ):
             self.assertIn(flag, args)
         self.assertFalse(
@@ -86,6 +93,33 @@ class DockerTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.engine.start(CID, b"input", 12)
 
+    def test_affected_engine_refuses_new_work_but_closes_existing(self) -> None:
+        self.cli.side_effect = ['["daemon","24.0.2"]']
+        with self.assertRaises(PreflightError) as caught:
+            self.engine.preflight()
+        self.assertEqual(caught.exception.code, "docker_engine_version_unsupported")
+        self.assertIn("24.0.3", str(caught.exception))
+        self.assertEqual(self.cli.call_count, 1)
+        # Cleanup asks only for the engine identity, so a refusal cannot strand it.
+        self.observe()
+        self.engine.remove(ATTEMPT, CID)
+        self.cli.assert_called_with("container", "rm", CID)
+
+    def test_observation_for_a_drain_checks_all_but_the_release(self) -> None:
+        self.cli.side_effect = ["daemon", "linux/amd64", "daemon"]
+        self.assertEqual(self.engine.observe(), "linux/amd64")
+        engine = ("info", "--format", "{{.ID}}")
+        image = ("image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", IMAGE)
+        self.assertEqual(
+            [call.args for call in self.cli.call_args_list], [engine, image, engine]
+        )
+        for replies in (["other"], ["daemon", "linux/amd64", "other"]):
+            with self.subTest(replies=replies):
+                self.cli.side_effect = replies
+                with self.assertRaises(PreflightError) as caught:
+                    self.engine.observe()
+                self.assertEqual(caught.exception.code, "docker_engine_changed")
+
     def test_exact_recovery_and_exit(self) -> None:
         self.observe()
         result = self.engine.inspect(ATTEMPT, None)
@@ -100,6 +134,46 @@ class DockerTests(unittest.TestCase):
                 daemon_id="daemon",
             ),
         )
+
+    def test_log_is_returned_as_printed_by_the_original_engine(self) -> None:
+        with patch.object(self.engine, "output", return_value=b" \xff\n\n") as output:
+            self.cli.side_effect = ["daemon"]
+            self.assertEqual(self.engine.read_log(CID), b" \xff\n\n")
+            output.assert_called_once_with("container", "logs", CID)
+            for change in ("other", RuntimeError(), TimeoutError()):
+                self.cli.side_effect = [change]
+                with self.subTest(change=change):
+                    with self.assertRaises((OSError, RuntimeError)):
+                        self.engine.read_log(CID)
+            with self.assertRaises(ValueError):
+                self.engine.read_log(CID[:12])
+
+    def test_only_a_container_created_without_a_log_has_none(self) -> None:
+        with patch.object(self.engine, "output", side_effect=RuntimeError):
+            # The way every release up to 0.3.2 created its containers.
+            self.cli.side_effect = ["none", "daemon"]
+            self.assertEqual(self.engine.read_log(CID), b"")
+            self.assertEqual(
+                self.cli.call_args_list[0].args,
+                ("container", "inspect", "--format")
+                + ("{{.HostConfig.LogConfig.Type}}", CID),
+            )
+            # The connection can fail once and be back for the next question.
+            for replies in (
+                ["json-file", "daemon"],
+                ["", "daemon"],
+                ["none", "other"],
+                [RuntimeError()],
+                [TimeoutError()],
+            ):
+                self.cli.side_effect = replies
+                with self.subTest(replies=replies):
+                    with self.assertRaises((OSError, RuntimeError)):
+                        self.engine.read_log(CID)
+        with patch.object(self.engine, "output", side_effect=TimeoutError):
+            self.cli.side_effect = AssertionError("no second question")
+            with self.assertRaises(TimeoutError):
+                self.engine.read_log(CID)
 
     def test_absence_requires_success_and_same_daemon(self) -> None:
         self.cli.side_effect = ["daemon", "", "daemon"]
@@ -174,6 +248,13 @@ class DockerTests(unittest.TestCase):
             self.engine.inspect(ATTEMPT, CID[:12])
         with self.assertRaises(ValueError):
             self.engine.inspect(".*", None)
-        with self.assertRaises(ValueError):
-            self.engine.create(ATTEMPT, {**LIMITS, "pids": -1})
+        for pids in (-1, 19, 1025):
+            with self.subTest(pids=pids), self.assertRaises(ValueError):
+                self.engine.create(ATTEMPT, {**LIMITS, "pids": pids})
         self.cli.assert_not_called()
+        for pids in (20, 1024):
+            with self.subTest(pids=pids):
+                self.cli.side_effect = ["daemon", CID, "daemon"]
+                self.engine.create(ATTEMPT, {**LIMITS, "pids": pids})
+                args = self.cli.call_args_list[-2].args
+                self.assertIn(f"--pids-limit={pids}", args)

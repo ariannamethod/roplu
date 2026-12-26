@@ -28,13 +28,15 @@ def _call(ctx: Context, *args: str) -> Any:
 def _objects(ctx: Context) -> dict[str, tuple[str, str, list[str]]]:
     name = ctx.name
     zone = ctx.config["zone"]
+    # Removal order. The subnet goes before the rules, so a VM that is listed late
+    # still has them.
     return {
         "vm": ("instances", name, ["--zone=" + zone]),
         "disk": ("disks", name, ["--zone=" + zone]),
+        "sub": ("networks subnets", name, ["--region=" + zone[:-2]]),
         **({"https": ("firewall-rules", name + "-https", [])} if _guest(ctx) else {}),
         "out": ("firewall-rules", name + "-out", []),
         "in": ("firewall-rules", name + "-in", []),
-        "sub": ("networks subnets", name, ["--region=" + zone[:-2]]),
         "net": ("networks", name, []),
     }
 
@@ -274,7 +276,11 @@ def remove(ctx: Context) -> None:
             except ValueError:
                 time.sleep(4)
         else:
-            raise ValueError("resource retirement incomplete")
+            # A refused create is never listed. Compute Engine keeps a subnet that
+            # holds a VM and a network that holds a subnet or a rule, so removing
+            # both proves that nothing was left behind.
+            if item or key == "net":
+                raise ValueError("resource retirement incomplete")
     remaining = {k: int(bool(_find(ctx, k))) for k in _objects(ctx)}
     if _guest(ctx):
         # A missing VM proves its access config is gone. Independently check

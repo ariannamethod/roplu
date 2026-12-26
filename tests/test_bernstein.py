@@ -129,10 +129,16 @@ class BernsteinTests(unittest.TestCase):
             report(self.task, record)
 
     def test_failed_but_released(self) -> None:
-        self.engine.exit_code = 7
+        self.engine.exit_code = 1
         record = self.execute()
         self.assertTrue(record["release"]["released"])
         self.assertEqual(report(self.task, record)["decision"], "failed")
+
+    def test_unexplained_exit_is_reported_as_unknown(self) -> None:
+        self.engine.exit_code = 255
+        record = self.execute()
+        self.assertTrue(record["release"]["released"])
+        self.assertEqual(report(self.task, record)["decision"], "unknown")
 
     def test_successful_but_held(self) -> None:
         with patch.object(self.engine, "remove"):

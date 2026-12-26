@@ -5,6 +5,9 @@ releases must support the existing SQLite schema v1 without migrations. Keep
 the old environment intact. Activation only changes a symlink. Running
 services keep their loaded code.
 
+Upgrade each [paired host](../deployment/peer/README.md) as well. It decides the
+outcome of its own jobs with the release installed there.
+
 The 0.1.0 controller can read the local schema but predates the
 [provider CLI](providers.md). Settle every active provider operation
 with the original checkout and private provider home before switching

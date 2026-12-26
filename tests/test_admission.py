@@ -43,6 +43,7 @@ class AdmissionTests(unittest.TestCase):
             dict(valid, timeout_s=True),
             dict(valid, memory_mb=15),
             dict(valid, pids=1025),
+            dict(valid, pids=19),
             dict(valid, timeout_s=0.1),
         ):
             with self.subTest(limits=limits), self.assertRaises(ValueError):
