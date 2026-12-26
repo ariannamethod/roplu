@@ -46,20 +46,22 @@ on the controller. The three-stage helper does not sign off those checks.
 
 ## Check snapshot layout locally
 
-On Linux with a dynamically linked `/usr/bin/python3` (3.12+), set `SQLITE3_C`
-to the path of the SQLite amalgamation (`sqlite3.c`). Run from the repository
-root. This builds a private SQLite library and checks its defaults on a fresh
-temporary database before running both snapshot tools with scripted choices.
+On Linux, use a Python 3.12+ build that links to `libsqlite3.so.0` and set
+`SQLITE3_C` to the path of the SQLite amalgamation (`sqlite3.c`). From the
+repository root, check the library defaults on a fresh temporary database,
+then run the guest and provider tests with scripted choices and offline fixtures.
 
 ```sh
 (
   set -eu
   lib=$(mktemp -d)
-  trap 'rm -f "$lib/libsqlite3.so.0"; rmdir "$lib"' EXIT
+  trap 'rm -rf "$lib"' EXIT
+  make setup PYTHON=/usr/bin/python3 CHECK_ENV="$lib/checks"
+  py="$lib/checks/bin/python"
   cc -shared -fPIC -DSQLITE_DEFAULT_AUTOVACUUM=1 -DSQLITE_DEFAULT_PAGE_SIZE=8192 \
     "$SQLITE3_C" -o "$lib/libsqlite3.so.0" -lm -ldl -pthread
   export LD_LIBRARY_PATH="$lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-  /usr/bin/python3 - <<'PY'
+  "$py" - <<'PY'
 from contextlib import closing
 import sqlite3
 
@@ -67,7 +69,8 @@ with closing(sqlite3.connect("")) as db:
     assert db.execute("PRAGMA auto_vacuum").fetchone() == (1,)
     assert db.execute("PRAGMA page_size").fetchone() == (8192,)
 PY
-  PYTHONPATH=src:tests /usr/bin/python3 -m unittest test_guest_agent
+  PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH=src:. "$py" -m pytest -q -rs \
+    tests/test_guest*.py tests/test_provider_guest.py
 )
 ```
 

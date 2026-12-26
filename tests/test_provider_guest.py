@@ -53,7 +53,7 @@ def chain(tmp_path):
     # Build only our own synthetic input. No report bytes are opened as SQLite.
     source = tmp_path / "fixture.db"
     with sqlite3.connect(source) as db:
-        db.execute("PRAGMA page_size=4096")
+        agent.configure_snapshot(db)
         db.execute("CREATE TABLE checks(id INTEGER PRIMARY KEY,result TEXT)")
         db.executemany("INSERT INTO checks VALUES(?,?)", agent.inventory())
     db.close()
