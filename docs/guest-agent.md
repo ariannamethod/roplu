@@ -44,6 +44,37 @@ connections denied. A second resource check confirmed teardown after
 each attempt. The workflow's boundary and readiness checks ran separately
 on the controller. The three-stage helper does not sign off those checks.
 
+## Check snapshot layout locally
+
+On Linux with a dynamically linked `/usr/bin/python3` (3.12+), set `SQLITE3_C`
+to the path of the SQLite amalgamation (`sqlite3.c`). Run from the repository
+root. This builds a private SQLite library and checks its defaults on a fresh
+temporary database before running both snapshot tools with scripted choices.
+
+```sh
+(
+  set -eu
+  lib=$(mktemp -d)
+  trap 'rm -f "$lib/libsqlite3.so.0"; rmdir "$lib"' EXIT
+  cc -shared -fPIC -DSQLITE_DEFAULT_AUTOVACUUM=1 -DSQLITE_DEFAULT_PAGE_SIZE=8192 \
+    "$SQLITE3_C" -o "$lib/libsqlite3.so.0" -lm -ldl -pthread
+  export LD_LIBRARY_PATH="$lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  /usr/bin/python3 - <<'PY'
+from contextlib import closing
+import sqlite3
+
+with closing(sqlite3.connect("")) as db:
+    assert db.execute("PRAGMA auto_vacuum").fetchone() == (1,)
+    assert db.execute("PRAGMA page_size").fetchone() == (8192,)
+PY
+  PYTHONPATH=src:tests /usr/bin/python3 -m unittest test_guest_agent
+)
+```
+
+Use `4096` in both page-size settings to isolate the effect of auto-vacuum.
+Setting `PRAGMA auto_vacuum=FULL` after connecting writes a database header,
+so it cannot reproduce the initial state of an empty file on this build.
+
 ## Before authorizing a VM
 
 1. Use the [provider client and image prerequisites](providers.md#run-an-isolated-python-vm) in a disposable account or project with deletion rights. Check quota and regional pricing for compute, boot disk, IPv4, NAT, transfer and retained logs. Include time for cleanup. A timeout cannot cap spending.

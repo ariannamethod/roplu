@@ -73,12 +73,15 @@ class GuestRecoveryTests(unittest.TestCase):
                 raw = zlib.decompress(
                     base64.b64decode(report["snapshot"], validate=True)
                 )
+                self.assertEqual(len(raw), 8192)
                 self.assertEqual(guest.sha(raw), report["image_sha256"])
                 image = self.root / f"{method}.db"
                 image.write_bytes(raw)
                 with closing(
                     sqlite3.connect(image.as_uri() + "?mode=ro&immutable=1", uri=True)
                 ) as db:
+                    self.assertEqual(db.execute("PRAGMA page_size").fetchone(), (4096,))
+                    self.assertEqual(db.execute("PRAGMA auto_vacuum").fetchone(), (0,))
                     self.assertEqual(
                         db.execute("PRAGMA integrity_check").fetchall(), [("ok",)]
                     )
